@@ -17,3 +17,8 @@ dependencies = [
 
 [tool.poetry.dependencies]
 python = ">=3.13"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

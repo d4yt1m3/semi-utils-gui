@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import os
@@ -9,22 +10,70 @@ import time
 from functools import wraps
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 from jinja2 import Template
 
-from core.configs import templates_dir
+from core.configs import get_templates_dir
 from core.jinja2renders import vh, vw, auto_logo
 from core.logger import logger
 
-if platform.system() == 'Windows':
-    EXIFTOOL_PATH = Path('./exiftool/exiftool.exe')
-    ENCODING = 'gbk'
-elif shutil.which('exiftool') is not None:
-    EXIFTOOL_PATH = shutil.which('exiftool')
-    ENCODING = 'utf-8'
-else:
-    EXIFTOOL_PATH = Path('./exiftool/exiftool')
-    ENCODING = 'utf-8'
+ENV_EXIFTOOL_PATH = 'SEMI_UTILS_EXIFTOOL_PATH'
+
+
+def _default_exiftool_names() -> list[str]:
+    if platform.system() == 'Windows':
+        return ['exiftool.exe']
+    return ['exiftool']
+
+
+def get_exiftool_path() -> Path | None:
+    """
+    动态解析 exiftool 可执行文件路径
+
+    查找顺序：
+      1. 环境变量 SEMI_UTILS_EXIFTOOL_PATH
+      2. <resource_dir>/../exiftool/exiftool(.exe)
+      3. ./exiftool/exiftool(.exe)
+      4. PATH 中的 exiftool
+
+    Returns:
+        exiftool 路径，找不到时返回 None
+    """
+    names = _default_exiftool_names()
+
+    env_path = os.environ.get(ENV_EXIFTOOL_PATH)
+    if env_path:
+        candidate = Path(env_path).expanduser()
+        if candidate.exists():
+            return candidate
+        logger.warning(f'get_exiftool_path: SEMI_UTILS_EXIFTOOL_PATH 不存在: {candidate}')
+
+    try:
+        # 延迟导入，避免循环依赖
+        from core.configs import get_resource_dir
+        resource_parent = get_resource_dir().parent
+    except Exception:  # pragma: no cover - 极端情况下的保护
+        resource_parent = Path('.')
+
+    candidates = [resource_parent / 'exiftool' / name for name in names]
+    candidates += [Path('./exiftool') / name for name in names]
+
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+
+    found = shutil.which('exiftool')
+    if found:
+        return Path(found)
+
+    return None
+
+
+# 向后兼容：模块导入时解析一次
+EXIFTOOL_PATH = get_exiftool_path() or Path('./exiftool/exiftool')
+
+# Windows 下 exiftool 输出为 GBK，其余平台为 UTF-8
+ENCODING = 'gbk' if platform.system() == 'Windows' else 'utf-8'
 
 
 def get_exif(path) -> dict:
@@ -34,8 +83,9 @@ def get_exif(path) -> dict:
     :return: exif信息
     """
     exif_dict = {}
+    exiftool_path = get_exiftool_path() or EXIFTOOL_PATH
     try:
-        output_bytes = subprocess.check_output([EXIFTOOL_PATH, '-d', '%Y-%m-%d %H:%M:%S%3f%z', path])
+        output_bytes = subprocess.check_output([str(exiftool_path), '-d', '%Y-%m-%d %H:%M:%S%3f%z', path])
         output = output_bytes.decode('utf-8', errors='ignore')
 
         lines = output.splitlines()
@@ -152,6 +202,60 @@ def convert_heic_to_jpeg(path: str, quality: int = 90) -> io.BytesIO:
         return buffer
 
 
+def _heic_cache_name(path: str, max_size: int) -> str:
+    """根据文件路径、mtime、大小与目标尺寸计算缓存文件名"""
+    abs_path = os.path.abspath(path)
+    try:
+        stat = os.stat(abs_path)
+        mtime_ns, size = stat.st_mtime_ns, stat.st_size
+    except OSError:
+        mtime_ns, size = 0, 0
+    digest = hashlib.sha256(
+        f'{abs_path}|{mtime_ns}|{size}|{max_size}'.encode('utf-8')
+    ).hexdigest()
+    return f'{digest}.jpg'
+
+
+def convert_heic_to_jpeg_file(path: str, cache_dir: str, max_size: int = 1600,
+                              quality: int = 88) -> str:
+    """
+    将 HEIC（或任意 Pillow 可读图片）转换为磁盘上的 JPEG 文件，并返回绝对路径
+
+    结果按 (绝对路径, mtime_ns, size, max_size) 的 SHA-256 缓存，已存在则直接复用。
+
+    Args:
+        path: 源图片路径
+        cache_dir: 缓存目录（不存在时会自动创建）
+        max_size: 长边最大像素，超过则等比缩小
+        quality: JPEG 质量
+
+    Returns:
+        生成的 JPEG 文件绝对路径
+    """
+    try:
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+    except Exception as e:  # pragma: no cover - 缺少可选依赖时降级
+        logger.debug(f'convert_heic_to_jpeg_file: pillow_heif 不可用: {e}')
+
+    cache_path = Path(cache_dir)
+    cache_path.mkdir(parents=True, exist_ok=True)
+
+    target = cache_path / _heic_cache_name(path, max_size)
+    if target.exists():
+        return str(target.resolve())
+
+    with Image.open(path) as img:
+        img = ImageOps.exif_transpose(img)
+        if max(img.size) > max_size:
+            img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+        if img.mode != 'RGB':
+            img = img.convert('RGB')
+        img.save(target, format='JPEG', quality=quality)
+
+    return str(target.resolve())
+
+
 # ==================== 模板管理相关方法 ====================
 
 def get_template_path(template_name: str) -> Path:
@@ -164,7 +268,7 @@ def get_template_path(template_name: str) -> Path:
     Returns:
         模板文件的完整 Path 对象
     """
-    return templates_dir / f"{template_name}.json"
+    return get_templates_dir() / f"{template_name}.json"
 
 
 def get_template(template_name: str) -> Template:
@@ -241,6 +345,7 @@ def list_templates() -> list[str]:
     Returns:
         模板名称列表（不含扩展名）
     """
+    templates_dir = get_templates_dir()
     if not templates_dir.exists():
         return []
     return [f.stem for f in templates_dir.glob('*.json')]

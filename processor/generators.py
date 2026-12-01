@@ -9,7 +9,7 @@ from typing import Optional, List
 import numpy as np
 from PIL import ImageFont, Image, ImageDraw
 
-from core.configs import fonts_dir
+from core.configs import get_fonts_dir
 from processor.core import PipelineContext, ImageProcessor, Direction, _parse_color
 
 BASE_FONT_SIZE = 512
@@ -17,6 +17,7 @@ BASE_FONT_SIZE = 512
 
 def load_font(font_path: str):
     try:
+        fonts_dir = get_fonts_dir()
         if font_path:
             font_file = Path(font_path)
 

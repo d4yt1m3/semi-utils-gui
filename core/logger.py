@@ -3,6 +3,7 @@
 
 使用 loguru 提供统一的日志接口，自动拦截 Flask 的标准 logging 输出
 """
+import os
 import sys
 import logging
 from pathlib import Path
@@ -65,17 +66,18 @@ def setup_logging(
     Returns:
         logger 实例
     """
-    # 确保日志目录存在
+    # 确保日志目录存在（环境变量 SEMI_UTILS_LOG_DIR 优先）
+    log_dir = os.environ.get('SEMI_UTILS_LOG_DIR', log_dir)
     log_path = Path(log_dir)
-    log_path.mkdir(exist_ok=True)
+    log_path.mkdir(parents=True, exist_ok=True)
 
-    # 控制台输出
+    # 控制台输出：始终写 stderr，stdout 必须留给 NDJSON 协议
     if enable_console:
         logger.add(
             sys.stderr,
             level=log_level,
             format=DEFAULT_FORMAT,
-            colorize=True,
+            colorize=sys.stderr.isatty(),
             backtrace=True,
             diagnose=True,
         )

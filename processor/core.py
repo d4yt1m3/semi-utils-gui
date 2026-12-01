@@ -263,7 +263,8 @@ def register_processor(key: str, processor_cls: Type['ImageProcessor']):
     logger.debug(f"Registered processor: {key} -> {processor_cls.__name__}")
 
 
-def start_process(data: List[dict], input_path: str = None, output_path: str = None, initial_buffer: List = None):
+def start_process(data: List[dict], input_path: str = None, output_path: str = None, initial_buffer: List = None,
+                  quality: int = None, subsampling: int = None):
     """
     执行处理管道
 
@@ -272,7 +273,16 @@ def start_process(data: List[dict], input_path: str = None, output_path: str = N
         input_path: 输入文件路径
         output_path: 输出文件路径
         initial_buffer: 初始图像缓冲区（可选，用于不从文件加载的情况）
+        quality: JPEG 输出质量，None 时回退到 config.ini 的 DEFAULT/quality (默认 90)
+        subsampling: JPEG 子采样，None 时回退到 config.ini 的 DEFAULT/subsampling (默认 2)
     """
+    if quality is None or subsampling is None:
+        config = load_config()
+        if quality is None:
+            quality = config.getint('DEFAULT', 'quality', fallback=90)
+        if subsampling is None:
+            subsampling = config.getint('DEFAULT', 'subsampling', fallback=2)
+
     nodes = [PipelineContext(datum) for datum in data]
 
     # 设置初始 buffer
@@ -324,6 +334,7 @@ def start_process(data: List[dict], input_path: str = None, output_path: str = N
 
     nodes[-1].save_buffer("final").success()
     if output_path is not None:
-        nodes[-1].get_buffer()[0].convert("RGB").save(output_path, quality=load_config().getint('DEFAULT', 'quality'), subsampling=load_config().getint('DEFAULT', 'subsampling'))
+        # 允许调用方传入 quality / subsampling，未传入时回退到 config.ini
+        nodes[-1].get_buffer()[0].convert("RGB").save(output_path, quality=quality, subsampling=subsampling)
         logger.success(f"Generated new image: {output_path}")
     return nodes[-1].get_buffer()[0]
