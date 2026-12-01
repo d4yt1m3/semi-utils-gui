@@ -19,6 +19,7 @@
       },
       {
         "text": "Z",
+        "image_path": "nikon_z.png",
         "color": "red",
         "font_path": "SpecialAlphabets P04 Regular.otf",
         "is_bold": true,

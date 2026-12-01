@@ -9,33 +9,40 @@ from typing import Optional, List
 import numpy as np
 from PIL import ImageFont, Image, ImageDraw
 
-from core.configs import get_fonts_dir
+from core.configs import get_fonts_dir, get_logos_dir
 from processor.core import PipelineContext, ImageProcessor, Direction, _parse_color
 
 BASE_FONT_SIZE = 512
 
 
 def load_font(font_path: str):
-    try:
-        fonts_dir = get_fonts_dir()
-        if font_path:
-            font_file = Path(font_path)
-
-            # 如果是相对路径，转换为基于执行文件所在目录的绝对路径
-            if not font_file.is_absolute():
-                font_file = fonts_dir / font_path
-
+    fonts_dir = get_fonts_dir()
+    if font_path:
+        font_file = Path(font_path)
+        if not font_file.is_absolute():
+            font_file = fonts_dir / font_path
+        try:
             return ImageFont.truetype(str(font_file), BASE_FONT_SIZE)
-        else:
-            # 尝试常见系统字体
-            for fallback in [fonts_dir / "AlibabaPuHuiTi-2-45-Light.otf", "arial.ttf", "Arial.ttf", "DejaVuSans.ttf"]:
-                try:
-                    return ImageFont.truetype(fallback, BASE_FONT_SIZE)
-                except OSError:
-                    continue
-            else:
-                return ImageFont.load_default()
-    except OSError:
+        except OSError:
+            pass
+
+    # 缺失字体时回退到高清矢量字体，避免退化为 10px 位图字体
+    for fallback in [
+        fonts_dir / "AlibabaPuHuiTi-2-85-Bold.otf",
+        fonts_dir / "Roboto-Bold.ttf",
+        fonts_dir / "AlibabaPuHuiTi-2-45-Light.otf",
+        "arial.ttf",
+        "Arial.ttf",
+        "DejaVuSans.ttf",
+    ]:
+        try:
+            return ImageFont.truetype(str(fallback), BASE_FONT_SIZE)
+        except OSError:
+            continue
+
+    try:
+        return ImageFont.load_default(size=BASE_FONT_SIZE)
+    except TypeError:
         return ImageFont.load_default()
 
 
@@ -47,6 +54,7 @@ class TextSegment:
     is_bold: bool = False
     color: str = "black"
     trim: bool = False
+    image_path: Optional[str] = None
 
     def get(self, key: str, default=None):
         return getattr(self, key, default)
@@ -60,6 +68,7 @@ class TextSegment:
             color=data.get("color", "black"),
             is_bold=data.get("is_bold", False),
             trim=data.get("trim", False),
+            image_path=data.get("image_path", None),
         )
 
     @staticmethod
@@ -195,17 +204,26 @@ class GradientColorGenerator(Generator):
 class RichTextGenerator(Generator):
     @staticmethod
     def generate(segment: TextSegment) -> Image.Image:
-        font = load_font(segment.font_path)
+        image = None
+        if segment.image_path:
+            img_file = Path(segment.image_path)
+            if not img_file.is_absolute():
+                img_file = get_logos_dir() / segment.image_path
+            if img_file.exists():
+                image = Image.open(img_file).convert('RGBA')
 
-        # 获取文本尺寸
-        metrics = font.getmetrics()
-        text = ' ' if not segment.text or segment.text == '' else segment.text
-        bbox = font.getbbox(text)
-        # 创建透明画布
-        image = Image.new('RGBA', (int(bbox[2] - bbox[0]), metrics[0] + abs(metrics[1])), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(image)
-        # 直接绘制文本
-        draw.text((0, 0), text, font=font, fill=_parse_color(segment.color))
+        if image is None:
+            font = load_font(segment.font_path)
+
+            # 获取文本尺寸
+            metrics = font.getmetrics()
+            text = ' ' if not segment.text or segment.text == '' else segment.text
+            bbox = font.getbbox(text)
+            # 创建透明画布
+            image = Image.new('RGBA', (int(bbox[2] - bbox[0]), metrics[0] + abs(metrics[1])), (0, 0, 0, 0))
+            draw = ImageDraw.Draw(image)
+            # 直接绘制文本
+            draw.text((0, 0), text, font=font, fill=_parse_color(segment.color))
 
         # 使用 start_process 处理图片，解耦对 Filter 的直接依赖
         pipeline = [
