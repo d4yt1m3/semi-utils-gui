@@ -19,6 +19,9 @@ from core.logger import logger
 
 ENV_EXIFTOOL_PATH = 'SEMI_UTILS_EXIFTOOL_PATH'
 
+# 缩略图合成透明像素时使用的深色中性背景（与深色 UI 主题一致）
+THUMBNAIL_BACKGROUND = (24, 24, 27, 255)
+
 
 def _default_exiftool_names() -> list[str]:
     if platform.system() == 'Windows':
@@ -214,6 +217,79 @@ def _heic_cache_name(path: str, max_size: int) -> str:
         f'{abs_path}|{mtime_ns}|{size}|{max_size}'.encode('utf-8')
     ).hexdigest()
     return f'{digest}.jpg'
+
+
+def register_heif_opener() -> None:
+    """注册 pillow_heif 的 HEIC/HEIF 打开器（缺少可选依赖时静默降级）"""
+    try:
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+    except Exception as e:  # pragma: no cover - 缺少可选依赖时降级
+        logger.debug(f'pillow_heif 不可用: {e}')
+
+
+def _flatten_to_rgb(img: Image.Image) -> Image.Image:
+    """把任意模式的图片转换为 RGB（带 alpha 的图会合成到深色中性背景上）"""
+    if img.mode == 'RGB':
+        return img
+
+    if img.mode in ('RGBA', 'LA', 'PA') or (img.mode == 'P' and 'transparency' in img.info):
+        rgba = img.convert('RGBA')
+        background = Image.new('RGBA', rgba.size, THUMBNAIL_BACKGROUND)
+        background.alpha_composite(rgba)
+        return background.convert('RGB')
+
+    return img.convert('RGB')
+
+
+def _thumbnail_cache_name(path: str, max_size: int) -> str:
+    """缩略图缓存文件名：thumb_<hash>.jpg（哈希基于 abs_path/mtime/size/max_size）"""
+    abs_path = os.path.abspath(path)
+    try:
+        stat = os.stat(abs_path)
+        mtime_ns, size = stat.st_mtime_ns, stat.st_size
+    except OSError:
+        mtime_ns, size = 0, 0
+    digest = hashlib.sha256(
+        f'{abs_path}|{mtime_ns}|{size}|{max_size}|thumb'.encode('utf-8')
+    ).hexdigest()
+    return f'thumb_{digest}.jpg'
+
+
+def make_thumbnail_file(path: str, cache_dir: str, max_size: int = 320,
+                        quality: int = 82) -> str:
+    """
+    为任意 Pillow 可读图片（JPG / JPEG / PNG / HEIC / HEIF …）生成缩略图并返回绝对路径
+
+    缓存键为 (绝对路径, mtime_ns, size, max_size, "thumb") 的 SHA-256，
+    因此同一张图重复调用只会解码一次。
+
+    Args:
+        path: 源图片路径
+        cache_dir: 缓存目录（不存在时会自动创建）
+        max_size: 长边最大像素
+        quality: JPEG 质量
+
+    Returns:
+        缩略图 JPEG 的绝对路径
+    """
+    register_heif_opener()
+
+    cache_path = Path(cache_dir)
+    cache_path.mkdir(parents=True, exist_ok=True)
+
+    target = cache_path / _thumbnail_cache_name(path, max_size)
+    if target.exists():
+        return str(target.resolve())
+
+    with Image.open(path) as img:
+        img = ImageOps.exif_transpose(img)
+        img = _flatten_to_rgb(img)
+        # thumbnail() 保持比例，并且只会缩小不会放大
+        img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+        img.save(target, format='JPEG', quality=quality)
+
+    return str(target.resolve())
 
 
 def convert_heic_to_jpeg_file(path: str, cache_dir: str, max_size: int = 1600,

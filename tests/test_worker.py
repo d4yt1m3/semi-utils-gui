@@ -557,3 +557,557 @@ def test_start_process_falls_back_to_config_quality(tmp_path):
     assert config.getint('DEFAULT', 'quality', fallback=90) > 0
     with Image.open(output) as img:
         img.verify()
+
+
+# ==================== make_thumbnail ====================
+
+def test_make_thumbnail_scales_and_caches(worker, tmp_path):
+    cache_dir = tmp_path / 'thumb-cache'
+    payload = {
+        'id': 'thumb-1',
+        'cmd': 'make_thumbnail',
+        'path': str(STANDARD_IMAGE),
+        'cache_dir': str(cache_dir),
+        'max_size': 320,
+    }
+
+    response = worker.request(payload)
+    assert response['type'] == 'result'
+    assert response['ok'] is True
+
+    thumb_path = Path(response['data']['path'])
+    assert thumb_path.is_absolute()
+    assert thumb_path.exists()
+    assert thumb_path.suffix == '.jpg'
+    assert thumb_path.parent == cache_dir.resolve()
+    assert thumb_path.name.startswith('thumb_')
+
+    with Image.open(thumb_path) as img:
+        assert img.format == 'JPEG'
+        assert img.mode == 'RGB'
+        assert max(img.size) <= 320
+
+    mtime_before = thumb_path.stat().st_mtime_ns
+
+    # 第二次调用命中缓存：同一路径、不重写文件
+    again = worker.request({**payload, 'id': 'thumb-2'})
+    assert again['data']['path'] == response['data']['path']
+    assert thumb_path.stat().st_mtime_ns == mtime_before
+
+    # 不同的 max_size 使用不同的缓存键
+    smaller = worker.request({**payload, 'id': 'thumb-3', 'max_size': 96})
+    assert smaller['data']['path'] != response['data']['path']
+    with Image.open(smaller['data']['path']) as img:
+        assert max(img.size) <= 96
+
+
+def test_make_thumbnail_missing_file_returns_error(worker, tmp_path):
+    response = worker.request({
+        'id': 'thumb-missing',
+        'cmd': 'make_thumbnail',
+        'path': str(tmp_path / 'nope.jpg'),
+        'cache_dir': str(tmp_path / 'cache'),
+    })
+    assert response['type'] == 'error'
+    assert response['ok'] is False
+    assert worker.request({'id': 'ping-after-thumb', 'cmd': 'ping'})['ok'] is True
+
+
+def test_make_thumbnail_file_helper_handles_rgba(tmp_path):
+    """带 alpha 的 PNG 也应转成 RGB JPEG，不能因为 alpha 通道报错"""
+    from core.util import make_thumbnail_file
+
+    source = tmp_path / 'alpha.png'
+    Image.new('RGBA', (640, 480), (255, 0, 0, 128)).save(source)
+
+    cache_dir = tmp_path / 'cache'
+    thumb = make_thumbnail_file(str(source), str(cache_dir), max_size=200)
+
+    thumb_path = Path(thumb)
+    assert thumb_path.is_absolute()
+    assert thumb_path.parent == cache_dir.resolve()
+    with Image.open(thumb_path) as img:
+        assert img.format == 'JPEG'
+        assert img.mode == 'RGB'
+        assert max(img.size) <= 200
+
+
+def test_make_thumbnail_file_handles_heic(tmp_path):
+    """HEIC 输入（依赖 pillow_heif）也应生成缩略图"""
+    pytest.importorskip('pillow_heif')
+    from core.util import make_thumbnail_file, register_heif_opener
+
+    register_heif_opener()
+    source = tmp_path / 'sample.heic'
+    try:
+        with Image.open(STANDARD_IMAGE) as img:
+            img.convert('RGB').resize((640, 480)).save(source, format='HEIF')
+    except Exception as exc:  # pragma: no cover - 编码器不可用时跳过
+        pytest.skip(f'无法写出 HEIC 测试文件: {exc}')
+
+    thumb = make_thumbnail_file(str(source), str(tmp_path / 'cache'), max_size=160)
+    with Image.open(thumb) as img:
+        assert img.format == 'JPEG'
+        assert max(img.size) <= 160
+
+
+# ==================== render_preview ====================
+
+BUILTIN_PREVIEW_TEMPLATES = ['标准水印', '标准水印2', '背景模糊', '尼康专用背景模糊']
+
+
+def _render_preview_payload(cache_dir: Path, **overrides) -> dict:
+    payload = {
+        'cmd': 'render_preview',
+        'path': str(STANDARD_IMAGE),
+        'template_name': TEMPLATE_NAME,
+        'template_content': None,
+        'style_overrides': None,
+        'cache_dir': str(cache_dir),
+        'max_size': 640,
+    }
+    payload.update(overrides)
+    return payload
+
+
+@pytest.mark.parametrize('template_name', BUILTIN_PREVIEW_TEMPLATES)
+def test_render_preview_builtin_templates(worker, tmp_path, template_name):
+    cache_dir = tmp_path / 'render-cache'
+    response = worker.request(
+        _render_preview_payload(cache_dir, id=f'render-{template_name}',
+                                template_name=template_name),
+        timeout=180,
+    )
+
+    assert response['type'] == 'result', response
+    assert response['ok'] is True
+
+    data = response['data']
+    preview_path = Path(data['path'])
+    assert preview_path.is_absolute()
+    assert preview_path.exists()
+    assert preview_path.suffix == '.jpg'
+    assert preview_path.parent == cache_dir.resolve()
+    assert preview_path.name.startswith('preview_')
+
+    with Image.open(preview_path) as img:
+        img.verify()
+    with Image.open(preview_path) as img:
+        assert img.format == 'JPEG'
+        # 返回的宽高必须和落盘文件一致（前端按它布局）
+        assert (data['width'], data['height']) == img.size
+        assert img.width > 0 and img.height > 0
+
+
+def test_render_preview_hits_cache(worker, tmp_path):
+    cache_dir = tmp_path / 'render-cache'
+    first = worker.request(_render_preview_payload(cache_dir, id='render-cache-1'))
+    assert first['ok'] is True
+
+    first_path = Path(first['data']['path'])
+    mtime_before = first_path.stat().st_mtime_ns
+
+    second = worker.request(_render_preview_payload(cache_dir, id='render-cache-2'))
+    assert second['data'] == first['data']
+    assert first_path.stat().st_mtime_ns == mtime_before
+
+    # 换了样式开关就必须重新渲染（不同的缓存键）
+    third = worker.request(_render_preview_payload(
+        cache_dir, id='render-cache-3', style_overrides={'enable_shadow': True},
+    ))
+    assert third['data']['path'] != first['data']['path']
+
+
+def test_render_preview_respects_max_size(worker, tmp_path):
+    cache_dir = tmp_path / 'render-cache'
+    response = worker.request(
+        _render_preview_payload(cache_dir, id='render-small', max_size=320)
+    )
+    assert response['ok'] is True
+
+    with Image.open(response['data']['path']) as img:
+        # 水印模板会加底部白边，所以只断言不会远大于 max_size
+        assert max(img.size) <= 320 * 2
+        assert response['data']['width'] == img.width
+        assert response['data']['height'] == img.height
+
+
+def test_render_preview_uses_scaled_exif_dimensions(worker, tmp_path):
+    """vw()/vh() 必须按预览尺寸算，否则圆角/阴影会按原图尺寸溢出"""
+    cache_dir = tmp_path / 'render-cache'
+    response = worker.request(_render_preview_payload(
+        cache_dir, id='render-exif', template_name='标准水印2', max_size=400,
+    ))
+    assert response['ok'] is True
+
+    width, height = response['data']['width'], response['data']['height']
+    assert width > 0 and height > 0
+
+    # 标准水印2 的 margin 用 vh(2)：预览尺寸下底部白边应在合理比例内
+    with Image.open(STANDARD_IMAGE) as original:
+        original_ratio = original.height / original.width
+    # 预览宽高比与原图接近（允许底部白边带来的少量偏差）
+    assert abs((height / width) - original_ratio) < 0.5
+
+
+def test_render_preview_style_overrides(worker, tmp_path):
+    cache_dir = tmp_path / 'render-cache'
+    overrides = {
+        'enable_rounded_corner': True,
+        'rounded_radius_vh': 2.0,
+        'enable_shadow': True,
+        'enable_blur_bg': True,
+        'custom_text': '自定义文案',
+    }
+    response = worker.request(_render_preview_payload(
+        cache_dir, id='render-overrides', template_name='标准水印2',
+        style_overrides=overrides,
+    ))
+    assert response['ok'] is True
+
+    preview_path = Path(response['data']['path'])
+    assert preview_path.exists()
+    with Image.open(preview_path) as img:
+        assert img.width > 0 and img.height > 0
+
+    # 关掉全部开关同样要能渲染（背景模糊模板走 blur_radius=0 的空转分支）
+    disabled = worker.request(_render_preview_payload(
+        cache_dir, id='render-overrides-off', template_name='背景模糊',
+        style_overrides={
+            'enable_rounded_corner': False,
+            'enable_shadow': False,
+            'enable_blur_bg': False,
+        },
+    ))
+    assert disabled['ok'] is True
+    assert Path(disabled['data']['path']).exists()
+
+
+@pytest.mark.parametrize('style_overrides', [
+    None,
+    {'enable_rounded_corner': True},
+    {'enable_rounded_corner': False},
+    {'enable_shadow': True},
+    {'enable_shadow': False},
+    {'enable_blur_bg': True},
+    {'enable_blur_bg': False},
+    {'enable_rounded_corner': True, 'enable_shadow': True, 'enable_blur_bg': True},
+    {'enable_rounded_corner': False, 'enable_shadow': False, 'enable_blur_bg': False},
+    {'custom_text': 'X'},
+])
+def test_render_preview_all_templates_with_overrides_never_crash(worker, tmp_path,
+                                                                style_overrides):
+    """任何开关组合都不能让任何一个内置模板崩溃"""
+    from core.configs import get_templates_dir
+
+    cache_dir = tmp_path / 'render-cache-all'
+    templates = sorted(p.stem for p in get_templates_dir().glob('*.json'))
+    assert templates, 'config/templates 下应有内置模板'
+
+    for template_name in templates:
+        response = worker.request(_render_preview_payload(
+            cache_dir,
+            id=f'render-{template_name}-{abs(hash(str(style_overrides))) % 10000}',
+            template_name=template_name,
+            style_overrides=style_overrides,
+            max_size=240,
+        ), timeout=180)
+        assert response['type'] == 'result', (template_name, style_overrides, response)
+        assert response['ok'] is True, (template_name, style_overrides, response)
+        assert Path(response['data']['path']).exists()
+
+
+def test_render_preview_inline_template_content(worker, tmp_path):
+    cache_dir = tmp_path / 'render-cache'
+    template_content = json.dumps([
+        {
+            'processor_name': 'rich_text',
+            'text': 'INLINE {{ filename }}',
+            'font_path': 'AlibabaPuHuiTi-2-85-Bold.otf',
+            'height': '{{vh(4)}}',
+            'color': 'red',
+            'trim': True,
+        },
+        {
+            'processor_name': 'alignment',
+            'horizontal_alignment': 'right',
+            'vertical_alignment': 'bottom',
+            'offsets': '{{[[0,0],[vw(3), vh(3)]]}}',
+        },
+    ], ensure_ascii=False)
+
+    response = worker.request(_render_preview_payload(
+        cache_dir, id='render-inline', template_content=template_content,
+        template_name=None,
+    ), timeout=180)
+    assert response['type'] == 'result', response
+    assert response['ok'] is True
+
+    with Image.open(response['data']['path']) as img:
+        assert img.width > 0 and img.height > 0
+
+    # 空字符串的 template_content 应当回退到 template_name
+    fallback = worker.request(_render_preview_payload(
+        cache_dir, id='render-inline-fallback', template_content='   ',
+        template_name=TEMPLATE_NAME,
+    ), timeout=180)
+    assert fallback['ok'] is True
+
+
+def test_render_preview_requires_template(worker, tmp_path):
+    response = worker.request({
+        'id': 'render-no-template',
+        'cmd': 'render_preview',
+        'path': str(STANDARD_IMAGE),
+        'cache_dir': str(tmp_path / 'cache'),
+    })
+    assert response['type'] == 'error'
+    assert response['ok'] is False
+
+
+def test_render_preview_missing_file_returns_error(worker, tmp_path):
+    response = worker.request({
+        'id': 'render-missing',
+        'cmd': 'render_preview',
+        'path': str(tmp_path / 'nope.jpg'),
+        'template_name': TEMPLATE_NAME,
+        'cache_dir': str(tmp_path / 'cache'),
+    })
+    assert response['type'] == 'error'
+    assert response['ok'] is False
+    assert worker.request({'id': 'ping-after-render', 'cmd': 'ping'})['ok'] is True
+
+
+# ==================== apply_style_overrides（纯函数） ====================
+
+def _pipeline():
+    return [
+        {'processor_name': 'rounded_corner', 'border_radius': '10'},
+        {'processor_name': 'shadow', 'shadow_color': 'black', 'shadow_radius': '20'},
+        {'processor_name': 'watermark', 'left_bottom': {'processor_name': 'rich_text',
+                                                        'text': 'original'}},
+    ]
+
+
+def test_apply_style_overrides_is_non_destructive():
+    from worker import apply_style_overrides
+
+    nodes = _pipeline()
+    snapshot = json.dumps(nodes, sort_keys=True)
+    apply_style_overrides(nodes, {'enable_rounded_corner': False,
+                                  'enable_shadow': False,
+                                  'custom_text': 'changed'}, 1000, 800)
+    assert json.dumps(nodes, sort_keys=True) == snapshot
+
+
+def test_apply_style_overrides_removes_and_inserts():
+    from worker import apply_style_overrides
+
+    removed = apply_style_overrides(_pipeline(),
+                                    {'enable_rounded_corner': False,
+                                     'enable_shadow': False}, 1000, 800)
+    assert [n['processor_name'] for n in removed] == ['watermark']
+
+    added = apply_style_overrides(
+        [{'processor_name': 'rich_text', 'text': 'x'}],
+        {'enable_rounded_corner': True, 'enable_shadow': True}, 1000, 800,
+    )
+    assert [n['processor_name'] for n in added] == [
+        'rounded_corner', 'shadow', 'rich_text'
+    ]
+    assert added[0]['border_radius'] == str(max(4, int(min(1000, 800) * 0.015)))
+    assert added[1]['shadow_radius'] == str(max(12, int(800 * 0.03)))
+    assert added[1]['shadow_color'] == 'black'
+
+
+def test_apply_style_overrides_radius_from_vh():
+    from worker import apply_style_overrides
+
+    nodes = apply_style_overrides(_pipeline(), {'rounded_radius_vh': 2.5}, 1000, 800)
+    assert nodes[0]['border_radius'] == str(int(800 * 2.5 / 100))
+    # 半径不小于 4px
+    tiny = apply_style_overrides(_pipeline(), {'rounded_radius_vh': 0.001}, 1000, 800)
+    assert int(tiny[0]['border_radius']) >= 4
+
+
+def test_apply_style_overrides_custom_text():
+    from worker import apply_style_overrides
+
+    nodes = apply_style_overrides(_pipeline(), {'custom_text': '  hello  '}, 1000, 800)
+    assert nodes[2]['left_bottom']['text'] == 'hello'
+
+    # 没有 watermark 时退回到最后一个 rich_text
+    rich = apply_style_overrides(
+        [{'processor_name': 'rich_text', 'text': 'a'},
+         {'processor_name': 'rich_text', 'text': 'b'}],
+        {'custom_text': 'z'}, 1000, 800,
+    )
+    assert [n['text'] for n in rich] == ['a', 'z']
+
+    # 结构完全不符时静默跳过，不抛异常
+    assert apply_style_overrides([{'processor_name': 'margin'}],
+                                 {'custom_text': 'x'}, 1000, 800) == [
+               {'processor_name': 'margin'}]
+
+
+def test_apply_style_overrides_keeps_select_indices_valid():
+    """删除 / 插入节点时必须同步修正 select 下标，否则 merger 会索引错位"""
+    from worker import apply_style_overrides
+
+    nodes = [
+        {'processor_name': 'rounded_corner', 'border_radius': '10'},
+        {'processor_name': 'rich_text', 'text': 'a'},
+        {'processor_name': 'rich_text', 'text': 'b'},
+        {'processor_name': 'concat', 'select': '[2,3,4]'},
+        {'processor_name': 'alignment', 'select': '[4,5]'},
+    ]
+    result = apply_style_overrides(nodes, {'enable_rounded_corner': False}, 1000, 800)
+
+    # all_buffer 下标：0=初始 buffer，k=第 k-1 个节点的输出。
+    # 删掉下标 0 的节点后，它的输出（原 all_buffer[1]）消失，
+    # 原 [2,3,4] 变成 [1,2,3]，原 [4,5] 变成 [3,4]
+    assert [n['processor_name'] for n in result] == [
+        'rich_text', 'rich_text', 'concat', 'alignment'
+    ]
+    assert json.loads(result[2]['select']) == [1, 2, 3]
+    assert json.loads(result[3]['select']) == [3, 4]
+
+
+def test_apply_style_overrides_blur_keeps_node_when_disabled():
+    from worker import apply_style_overrides
+
+    nodes = [
+        {'processor_name': 'blur', 'blur_radius': '30', 'buffer_path': ['/x.jpg']},
+        {'processor_name': 'alignment', 'select': '[1,2]'},
+    ]
+    result = apply_style_overrides(nodes, {'enable_blur_bg': False}, 1000, 800)
+
+    # 不能删节点（select 依赖下标），只把半径置 0
+    assert [n['processor_name'] for n in result] == ['blur', 'alignment']
+    assert result[0]['blur_radius'] == '0'
+    assert json.loads(result[1]['select']) == [1, 2]
+
+
+def test_apply_style_overrides_blur_enabled_wraps_simple_pipeline():
+    from worker import apply_style_overrides
+
+    result = apply_style_overrides(
+        [{'processor_name': 'rich_text', 'text': 'x'}], {'enable_blur_bg': True},
+        1000, 800,
+    )
+    names = [n['processor_name'] for n in result]
+    assert names[0] == 'rich_text'
+    assert 'blur' in names
+    assert names[-1] == 'alignment'
+    # 新增的节点用显式 select，指向正确输出
+    assert json.loads(result[-1]['select']) == [2, 3]
+
+
+def test_apply_style_overrides_none_is_passthrough():
+    from worker import apply_style_overrides
+
+    nodes = _pipeline()
+    assert apply_style_overrides(nodes, None, 1000, 800) == nodes
+    assert apply_style_overrides(nodes, {}, 1000, 800) == nodes
+    assert apply_style_overrides([], {'enable_shadow': True}, 1000, 800) == []
+
+
+# ==================== process_batch: style_overrides / 多目录 ====================
+
+def test_process_batch_applies_style_overrides(worker, tmp_path):
+    input_dir, output_dir, files = _make_batch_dirs(tmp_path)
+
+    worker.send({
+        'id': 'batch-overrides',
+        'cmd': 'process_batch',
+        'files': files,
+        'input_folder': str(input_dir),
+        'output_folder': str(output_dir),
+        'template_name': '标准水印2',
+        'override_existed': True,
+        'quality': 90,
+        'max_workers': 2,
+        'style_overrides': {
+            'enable_rounded_corner': False,
+            'enable_shadow': False,
+            'custom_text': 'BATCH',
+        },
+    })
+
+    assert worker.wait_for('start', 'batch-overrides')['total'] == len(files)
+    complete = worker.wait_for('complete', 'batch-overrides', timeout=240)
+
+    assert complete['processed'] == len(files)
+    assert complete['success'] == len(files), worker.stderr_text()
+    assert complete['failure'] == 0
+
+    for source in files:
+        output_path = output_dir / os.path.relpath(source, input_dir)
+        assert output_path.exists()
+        with Image.open(output_path) as img:
+            img.verify()
+
+
+def test_process_batch_flat_output_when_input_folder_empty(worker, tmp_path):
+    """input_folder 为空（拖拽导入）时输出平铺到 output_folder 根目录"""
+    input_dir = tmp_path / 'loose'
+    input_dir.mkdir()
+    output_dir = tmp_path / 'output'
+    output_dir.mkdir()
+
+    files = []
+    for i in range(2):
+        target = input_dir / f'loose_{i}.jpeg'
+        shutil.copyfile(STANDARD_IMAGE, target)
+        files.append(str(target))
+
+    worker.send({
+        'id': 'batch-flat',
+        'cmd': 'process_batch',
+        'files': files,
+        'input_folder': '',
+        'output_folder': str(output_dir),
+        'template_name': TEMPLATE_NAME,
+        'override_existed': True,
+        'max_workers': 2,
+    })
+
+    assert worker.wait_for('start', 'batch-flat')['total'] == len(files)
+    complete = worker.wait_for('complete', 'batch-flat', timeout=240)
+    assert complete['success'] == len(files), worker.stderr_text()
+
+    assert sorted(p.name for p in output_dir.iterdir()) == sorted(
+        Path(f).name for f in files
+    )
+
+
+def test_process_batch_falls_back_when_file_outside_input_folder(worker, tmp_path):
+    """文件不在 input_folder 下（跨目录拖拽）时不能写出 output_folder 之外"""
+    input_dir = tmp_path / 'input'
+    other_dir = tmp_path / 'elsewhere' / 'nested'
+    output_dir = tmp_path / 'output'
+    for directory in (input_dir, other_dir, output_dir):
+        directory.mkdir(parents=True)
+
+    outside = other_dir / 'outside.jpeg'
+    shutil.copyfile(STANDARD_IMAGE, outside)
+
+    worker.send({
+        'id': 'batch-outside',
+        'cmd': 'process_batch',
+        'files': [str(outside)],
+        'input_folder': str(input_dir),
+        'output_folder': str(output_dir),
+        'template_name': TEMPLATE_NAME,
+        'override_existed': True,
+    })
+
+    assert worker.wait_for('start', 'batch-outside')['total'] == 1
+    complete = worker.wait_for('complete', 'batch-outside', timeout=240)
+    assert complete['success'] == 1, worker.stderr_text()
+
+    produced = output_dir / 'outside.jpeg'
+    assert produced.exists()
+    # 不能跑到 output_folder 外面
+    assert output_dir.resolve() in produced.resolve().parents
+    assert not (tmp_path / 'elsewhere' / 'output').exists()

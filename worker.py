@@ -16,8 +16,16 @@ Semi-Utils 无 Flask 的 NDJSON stdio 边车工作进程 (sidecar worker)
 
     -> {"id": "1", "cmd": "ping"}
     <- {"id": "1", "type": "result", "ok": true, "data": {"status": "pong"}}
+
+命令一览：
+
+* ``ping`` / ``get_exif`` / ``preview_heic`` / ``process_batch`` / ``cancel`` / ``shutdown``
+* ``make_thumbnail``：任意格式（JPG / PNG / HEIC / HEIF）生成缩略图
+* ``render_preview``：按模板快速渲染带水印的预览图，支持 ``style_overrides``
 """
 import argparse
+import copy
+import hashlib
 import json
 import multiprocessing
 import os
@@ -31,7 +39,13 @@ from typing import Any, Dict, List, Optional
 
 DEFAULT_MAX_WORKERS = 4
 DEFAULT_PREVIEW_MAX_SIZE = 1600
+DEFAULT_RENDER_PREVIEW_MAX_SIZE = 1440
+DEFAULT_THUMBNAIL_MAX_SIZE = 320
 PREVIEW_CACHE_DIR_NAME = 'semi-utils-preview'
+
+ROUNDED_CORNER = 'rounded_corner'
+SHADOW = 'shadow'
+BLUR = 'blur'
 
 _stdout_lock = threading.Lock()
 
@@ -98,6 +112,381 @@ def apply_environment(args: argparse.Namespace) -> None:
         os.environ['SEMI_UTILS_LOG_DIR'] = str(Path(args.log_dir).expanduser())
 
 
+# ==================== 样式覆盖 ====================
+
+def _coerce_int(value: Any) -> Optional[int]:
+    """尽量把值转成 int，失败时返回 None（绝不抛异常）"""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _coerce_float(value: Any) -> Optional[float]:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _flag(overrides: Dict[str, Any], key: str) -> Optional[bool]:
+    """读取布尔开关；缺失 / None 时返回 None（表示“不干预”）"""
+    value = overrides.get(key)
+    if value is None:
+        return None
+    return bool(value)
+
+
+def _find_processors(nodes: List[dict], processor_name: str) -> List[int]:
+    return [
+        index for index, node in enumerate(nodes)
+        if isinstance(node, dict) and node.get('processor_name') == processor_name
+    ]
+
+
+def _select_list(node: dict) -> Optional[List[int]]:
+    """解析节点的 select（可能是 JSON 字符串或列表），解析失败返回 None"""
+    raw = node.get('select')
+    if raw is None:
+        return None
+    if isinstance(raw, (list, tuple)):
+        values = []
+        for item in raw:
+            parsed = _coerce_int(item)
+            if parsed is None:
+                return None
+            values.append(parsed)
+        return values
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+        except (TypeError, ValueError):
+            return None
+        if not isinstance(parsed, (list, tuple)):
+            return None
+        values = []
+        for item in parsed:
+            value = _coerce_int(item)
+            if value is None:
+                return None
+            values.append(value)
+        return values
+    return None
+
+
+def _remap_selects(nodes: List[dict], remap) -> None:
+    """
+    按 remap 函数重写所有节点的 select 下标
+
+    select 的下标是 start_process 里 all_buffer 的下标：0 表示初始 buffer，
+    k (>=1) 表示第 k-1 个节点的输出。因此增删节点时必须同步修正，
+    否则复杂模板（含 merger / select）会索引错位甚至 IndexError。
+    """
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        indices = _select_list(node)
+        if indices is None:
+            continue
+        new_indices = []
+        for index in indices:
+            mapped = remap(index)
+            if mapped is not None:
+                new_indices.append(mapped)
+        if not new_indices:
+            # select 被删空会让 merger 拿到空 buffer：回退到初始 buffer
+            new_indices = [0]
+        node['select'] = json.dumps(new_indices)
+
+
+def _remove_node(nodes: List[dict], index: int) -> None:
+    """删除节点，并修正其它节点的 select 下标"""
+    if not 0 <= index < len(nodes):
+        return
+    nodes.pop(index)
+
+    def remap(value: int) -> Optional[int]:
+        # 被删节点自身的输出下标为 index + 1
+        if value <= index:
+            return value
+        if value == index + 1:
+            return None
+        return value - 1
+
+    _remap_selects(nodes, remap)
+
+
+def _insert_node(nodes: List[dict], index: int, node: dict) -> None:
+    """插入节点，并修正已有节点的 select 下标"""
+    index = max(0, min(index, len(nodes)))
+
+    def remap(value: int) -> Optional[int]:
+        return value if value <= index else value + 1
+
+    _remap_selects(nodes, remap)
+    nodes.insert(index, node)
+
+
+def _remove_processors(nodes: List[dict], processor_name: str) -> None:
+    index = 0
+    while index < len(nodes):
+        node = nodes[index]
+        if isinstance(node, dict) and node.get('processor_name') == processor_name:
+            _remove_node(nodes, index)
+            continue
+        index += 1
+
+
+def _default_radius_px(img_width: int, img_height: int) -> int:
+    """未显式给出半径时的默认圆角（约短边的 1.5%，至少 4px）"""
+    if img_width > 0 and img_height > 0:
+        return max(4, int(min(img_width, img_height) * 0.015))
+    return 12
+
+
+def _default_shadow_radius(img_width: int, img_height: int) -> int:
+    if img_width > 0 and img_height > 0:
+        return max(12, int(min(img_width, img_height) * 0.03))
+    return 24
+
+
+def _default_blur_radius(img_width: int, img_height: int) -> int:
+    if img_width > 0 and img_height > 0:
+        return max(6, int(min(img_width, img_height) * 0.04))
+    return 24
+
+
+def _resolve_radius_px(overrides: Dict[str, Any], img_width: int, img_height: int) -> Optional[int]:
+    """根据 rounded_radius_px / rounded_radius_vh 计算圆角像素值"""
+    radius_px = _coerce_int(overrides.get('rounded_radius_px'))
+    if radius_px is not None:
+        return max(0, radius_px)
+
+    radius_vh = _coerce_float(overrides.get('rounded_radius_vh'))
+    if radius_vh is None:
+        return None
+    if img_height > 0:
+        return max(4, int(img_height * radius_vh / 100.0))
+    return max(4, int(radius_vh))
+
+
+def _apply_custom_text(nodes: List[dict], text: str) -> None:
+    """把自定义文案写入最合适的文本节点，结构不符时静默跳过"""
+    # 1. watermark / watermark_with_timestamp 的 left_bottom.text
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        if node.get('processor_name') not in ('watermark', 'watermark_with_timestamp'):
+            continue
+        left_bottom = node.get('left_bottom')
+        if isinstance(left_bottom, dict) and 'text' in left_bottom:
+            left_bottom['text'] = text
+            return
+
+    # 2. 最后一个 rich_text 节点
+    for node in reversed(nodes):
+        if isinstance(node, dict) and node.get('processor_name') == 'rich_text' and 'text' in node:
+            node['text'] = text
+            return
+
+    # 3. 兜底：watermark 类节点的 text_segments 第一段
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        if node.get('processor_name') not in ('watermark', 'watermark_with_timestamp'):
+            continue
+        segments = node.get('text_segments')
+        if isinstance(segments, list):
+            for segment in segments:
+                if isinstance(segment, dict) and 'text' in segment:
+                    segment['text'] = text
+                    return
+
+
+def _append_blur_background(nodes: List[dict], img_width: int, img_height: int) -> None:
+    """
+    为没有 blur 节点的模板追加“模糊背景”尾巴
+
+    做法：模糊当前管道输出作为背景，再把当前输出等比缩小后居中叠在上面。
+    所有新增节点都追加在末尾、并显式写死 select 下标，因此不会影响任何
+    已有节点的下标，对 7 个内置模板都安全。
+    """
+    if not nodes:
+        return
+
+    # select 的下标是 all_buffer 的下标：0 为初始 buffer，节点 i 的输出为 i + 1
+    current_output = len(nodes)
+    blur_output = len(nodes) + 1
+    scaled_output = len(nodes) + 2
+
+    _insert_node(nodes, len(nodes), {
+        'processor_name': BLUR,
+        'blur_radius': str(_default_blur_radius(img_width, img_height)),
+    })
+    _insert_node(nodes, len(nodes), {
+        'processor_name': 'resize',
+        'scale': 0.82,
+        'select': json.dumps([current_output]),
+    })
+    _insert_node(nodes, len(nodes), {
+        'processor_name': 'alignment',
+        'select': json.dumps([blur_output, scaled_output]),
+    })
+
+
+def apply_style_overrides(nodes: List[dict], overrides: Optional[Dict[str, Any]] = None,
+                          img_width: Optional[int] = None,
+                          img_height: Optional[int] = None) -> List[dict]:
+    """
+    按 style_overrides 非破坏性地改写渲染后的处理器节点列表
+
+    Args:
+        nodes: 已经渲染好的处理器节点列表（JSON 解析后的结果）
+        overrides: 样式开关；None / 缺失的键表示“保持模板原样”
+        img_width: 图像宽度（用于把 vh 半径换算成像素、计算默认阴影半径）
+        img_height: 图像高度
+
+    Returns:
+        新的节点列表（入参不会被修改）
+
+    支持的键：
+        enable_rounded_corner, rounded_radius_px, rounded_radius_vh,
+        enable_shadow, enable_blur_bg, custom_text
+    """
+    result: List[dict] = [copy.deepcopy(node) for node in (nodes or []) if isinstance(node, dict)]
+    if not result or not overrides or not isinstance(overrides, dict):
+        return result
+
+    width = _coerce_int(img_width) or 0
+    height = _coerce_int(img_height) or 0
+    radius_px = _resolve_radius_px(overrides, width, height)
+
+    # ---------- 圆角 ----------
+    rounded_enabled = _flag(overrides, 'enable_rounded_corner')
+    if rounded_enabled is False:
+        _remove_processors(result, ROUNDED_CORNER)
+    elif rounded_enabled is True:
+        existing = _find_processors(result, ROUNDED_CORNER)
+        if existing:
+            if radius_px is not None:
+                for index in existing:
+                    result[index]['border_radius'] = str(radius_px)
+        else:
+            _insert_node(result, 0, {
+                'processor_name': ROUNDED_CORNER,
+                'border_radius': str(radius_px if radius_px is not None
+                                     else _default_radius_px(width, height)),
+            })
+    elif radius_px is not None:
+        # 只给了半径、没有显式开关：仅更新已存在的圆角节点
+        for index in _find_processors(result, ROUNDED_CORNER):
+            result[index]['border_radius'] = str(radius_px)
+
+    # ---------- 阴影 ----------
+    shadow_enabled = _flag(overrides, 'enable_shadow')
+    if shadow_enabled is False:
+        _remove_processors(result, SHADOW)
+    elif shadow_enabled is True and not _find_processors(result, SHADOW):
+        rounded = _find_processors(result, ROUNDED_CORNER)
+        insert_at = rounded[0] + 1 if rounded else 0
+        _insert_node(result, insert_at, {
+            'processor_name': SHADOW,
+            'shadow_color': 'black',
+            'shadow_radius': str(_default_shadow_radius(width, height)),
+        })
+
+    # ---------- 背景模糊 ----------
+    blur_enabled = _flag(overrides, 'enable_blur_bg')
+    blur_nodes = _find_processors(result, BLUR)
+    if blur_enabled is False:
+        # 不能删节点：复杂模板的 select 依赖下标。改成 0 半径的空转滤镜，
+        # 保留 buffer_path，让 blur 节点直接输出未模糊的原图，后续 merger 不受影响。
+        for index in blur_nodes:
+            result[index]['blur_radius'] = '0'
+    elif blur_enabled is True:
+        if blur_nodes:
+            for index in blur_nodes:
+                current = _coerce_int(result[index].get('blur_radius'))
+                if current is None:
+                    continue
+                if current <= 0:
+                    result[index]['blur_radius'] = str(_default_blur_radius(width, height))
+        else:
+            _append_blur_background(result, width, height)
+
+    # ---------- 自定义文案 ----------
+    custom_text = overrides.get('custom_text')
+    if isinstance(custom_text, str) and custom_text.strip():
+        _apply_custom_text(result, custom_text.strip())
+
+    return result
+
+
+def _render_preview_cache_name(path: str, template_name: Optional[str],
+                              template_content: Optional[str],
+                              style_overrides: Optional[Dict[str, Any]],
+                              max_size: int, quality: int) -> str:
+    """预览图缓存文件名：preview_<hash>.jpg"""
+    abs_path = os.path.abspath(path)
+    try:
+        stat = os.stat(abs_path)
+        mtime_ns, size = stat.st_mtime_ns, stat.st_size
+    except OSError:
+        mtime_ns, size = 0, 0
+
+    payload = {
+        'path': abs_path,
+        'mtime_ns': mtime_ns,
+        'size': size,
+        'template_name': template_name,
+        'template_content': template_content,
+        'style_overrides': style_overrides,
+        'max_size': max_size,
+        'quality': quality,
+    }
+    digest = hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True).encode('utf-8')
+    ).hexdigest()
+    return f'preview_{digest}.jpg'
+
+
+def _relative_output_path(source_path: str, input_folder: Optional[str]) -> str:
+    """
+    计算输出文件的相对路径
+
+    多文件夹 / 拖拽导入时，文件可能根本不在 input_folder 下（甚至不在同一盘符），
+    此时 os.path.relpath 会返回以 '..' 开头的路径，拼到 output_folder 上会跑出输出目录。
+    这种情况退化成“平铺文件名”，保证输出一定落在 output_folder 内部。
+    """
+    if not input_folder:
+        return os.path.basename(source_path)
+
+    try:
+        relative_path = os.path.relpath(source_path, input_folder)
+    except ValueError:
+        # Windows 上跨盘符时 relpath 会抛 ValueError
+        return os.path.basename(source_path)
+
+    normalized = relative_path.replace('\\', '/')
+    if normalized == '..' or normalized.startswith('../') or os.path.isabs(relative_path):
+        return os.path.basename(source_path)
+    return relative_path
+
+
+def _image_size(path: str) -> tuple[int, int]:
+    """尽量读取图片尺寸（只读头部），失败时返回 (0, 0)"""
+    try:
+        from PIL import Image
+        with Image.open(path) as img:
+            return img.width, img.height
+    except Exception:  # pragma: no cover - 损坏文件 / 不支持的格式
+        return 0, 0
+
+
 # ==================== Worker ====================
 
 class Worker:
@@ -109,7 +498,13 @@ class Worker:
 
         from core.configs import load_config
         from core.logger import logger, setup_logging
-        from core.util import convert_heic_to_jpeg_file, get_exif, get_template
+        from core.util import (
+            convert_heic_to_jpeg_file,
+            get_exif,
+            get_template,
+            make_thumbnail_file,
+            register_heif_opener,
+        )
         from processor.core import start_process
 
         self.logger = logger
@@ -118,6 +513,8 @@ class Worker:
         self._convert_heic = convert_heic_to_jpeg_file
         self._get_template = get_template
         self._start_process = start_process
+        self._make_thumbnail = make_thumbnail_file
+        register_heif_opener()
 
         setup_logging(
             log_level=log_level or 'INFO',
@@ -162,6 +559,12 @@ class Worker:
             elif cmd == 'preview_heic':
                 emit({'id': cmd_id, 'type': 'result', 'ok': True,
                       'data': {'path': self.cmd_preview_heic(message)}})
+            elif cmd == 'render_preview':
+                emit({'id': cmd_id, 'type': 'result', 'ok': True,
+                      'data': self.cmd_render_preview(message)})
+            elif cmd == 'make_thumbnail':
+                emit({'id': cmd_id, 'type': 'result', 'ok': True,
+                      'data': self.cmd_make_thumbnail(message)})
             elif cmd == 'process_batch':
                 self.cmd_process_batch(cmd_id, message)
             elif cmd == 'cancel':
@@ -199,6 +602,111 @@ class Worker:
         )
         max_size = int(message.get('max_size') or DEFAULT_PREVIEW_MAX_SIZE)
         return self._convert_heic(str(path), str(cache_dir), max_size=max_size)
+
+    def cmd_make_thumbnail(self, message: Dict[str, Any]) -> Dict[str, Any]:
+        """任意格式（JPG / PNG / HEIC / HEIF）生成缩略图"""
+        path = message.get('path')
+        if not path:
+            raise ValueError('make_thumbnail requires "path"')
+        if not os.path.exists(path):
+            raise FileNotFoundError(f'File not found: {path}')
+        cache_dir = message.get('cache_dir') or str(
+            Path(tempfile.gettempdir()) / PREVIEW_CACHE_DIR_NAME
+        )
+        max_size = int(message.get('max_size') or DEFAULT_THUMBNAIL_MAX_SIZE)
+        thumb = self._make_thumbnail(str(path), str(cache_dir), max_size=max_size)
+        return {'path': thumb}
+
+    def cmd_render_preview(self, message: Dict[str, Any]) -> Dict[str, Any]:
+        """快速渲染带水印的预览图（缩小到 max_size 后跑完整管道）"""
+        from PIL import Image, ImageOps
+
+        path = message.get('path')
+        if not path:
+            raise ValueError('render_preview requires "path"')
+        if not os.path.exists(path):
+            raise FileNotFoundError(f'File not found: {path}')
+
+        path = str(path)
+        template_name = message.get('template_name')
+        template_content = message.get('template_content')
+        if isinstance(template_content, str) and not template_content.strip():
+            template_content = None
+        if not template_content and not template_name:
+            raise ValueError('render_preview requires "template_name" or "template_content"')
+
+        style_overrides = message.get('style_overrides') or None
+        if style_overrides is not None and not isinstance(style_overrides, dict):
+            style_overrides = None
+
+        cache_dir = str(message.get('cache_dir') or (
+            Path(tempfile.gettempdir()) / PREVIEW_CACHE_DIR_NAME
+        ))
+        max_size = int(message.get('max_size') or DEFAULT_RENDER_PREVIEW_MAX_SIZE)
+        quality = int(message.get('quality') or 88)
+
+        cache_path = Path(cache_dir)
+        cache_path.mkdir(parents=True, exist_ok=True)
+        target = cache_path / _render_preview_cache_name(
+            path, template_name, template_content, style_overrides, max_size, quality
+        )
+        if target.exists():
+            with Image.open(target) as cached:
+                return {'path': str(target.resolve()), 'width': cached.width,
+                        'height': cached.height}
+
+        with Image.open(path) as opened:
+            preview_img = ImageOps.exif_transpose(opened)
+            preview_img.load()
+        preview_img = preview_img.convert('RGB')
+        preview_img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+
+        # 用预览尺寸覆盖 EXIF 宽高，让 vw() / vh() 按比例算出精确值
+        exif = self._get_exif(path) or {}
+        exif['ImageWidth'] = str(preview_img.width)
+        exif['ImageHeight'] = str(preview_img.height)
+
+        if template_content:
+            from jinja2 import Template
+            from core.jinja2renders import auto_logo, vh, vw
+
+            template = Template(template_content)
+            template.globals['vh'] = vh
+            template.globals['vw'] = vw
+            template.globals['auto_logo'] = auto_logo
+        else:
+            template = self._get_template(template_name)
+
+        context = {
+            'exif': exif,
+            'filename': Path(path).stem,
+            'file_dir': str(Path(path).parent.absolute()).replace('\\', '/'),
+            'file_path': path.replace('\\', '/'),
+            'files': [path],
+        }
+        nodes = json.loads(template.render(context))
+        nodes = apply_style_overrides(
+            nodes, style_overrides, preview_img.width, preview_img.height
+        )
+
+        output = self._start_process(
+            nodes,
+            input_path=None,
+            output_path=None,
+            initial_buffer=[preview_img],
+            quality=quality,
+        )
+        if output is None:
+            raise RuntimeError('render_preview produced no image')
+        if output.mode != 'RGB':
+            output = output.convert('RGB')
+
+        tmp_target = target.with_name(target.name + '.tmp')
+        output.save(tmp_target, format='JPEG', quality=quality)
+        os.replace(tmp_target, target)
+
+        return {'path': str(target.resolve()), 'width': output.width,
+                'height': output.height}
 
     def cmd_cancel(self, message: Dict[str, Any]) -> bool:
         """
@@ -244,6 +752,9 @@ class Worker:
         override_existed = bool(message.get('override_existed', False))
         quality = message.get('quality')
         subsampling = message.get('subsampling')
+        style_overrides = message.get('style_overrides') or None
+        if style_overrides is not None and not isinstance(style_overrides, dict):
+            style_overrides = None
         max_workers = int(message.get('max_workers') or DEFAULT_MAX_WORKERS)
         max_workers = max(1, min(max_workers, max(1, len(files))))
 
@@ -310,6 +821,7 @@ class Worker:
                             self._process_one,
                             path, input_folder, output_folder, template,
                             override_existed, quality, subsampling, files,
+                            style_overrides,
                         )
                         pending[future] = path
 
@@ -358,7 +870,8 @@ class Worker:
     def _process_one(self, file_path: str, input_folder: Optional[str],
                      output_folder: Optional[str], template,
                      override_existed: bool, quality: Optional[int],
-                     subsampling: Optional[int], files: List[str]) -> Dict[str, Any]:
+                     subsampling: Optional[int], files: List[str],
+                     style_overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """处理单个文件，永远返回结果字典，不抛异常"""
         source = Path(file_path)
         current = source.name
@@ -367,10 +880,7 @@ class Worker:
                 return {'current': current, 'status': 'failure',
                         'output_path': None, 'error': f'文件不存在: {file_path}'}
 
-            if input_folder:
-                relative_path = os.path.relpath(str(source), input_folder)
-            else:
-                relative_path = source.name
+            relative_path = _relative_output_path(str(source), input_folder)
 
             if output_folder:
                 output_path = os.path.join(output_folder, relative_path)
@@ -393,8 +903,12 @@ class Worker:
                 'files': files,
             }
             final_template = template.render(context)
+            nodes = json.loads(final_template)
+            if style_overrides:
+                width, height = _image_size(str(source))
+                nodes = apply_style_overrides(nodes, style_overrides, width, height)
             self._start_process(
-                json.loads(final_template),
+                nodes,
                 str(source),
                 output_path=output_path,
                 quality=quality,
