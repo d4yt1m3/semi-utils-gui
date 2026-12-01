@@ -1,0 +1,744 @@
+//! The pure Rust image processing engine.
+//!
+//! This module replaces the Python sidecar (`worker.py`) completely: every
+//! image operation (watermarking, EXIF extraction, thumbnails, HEIC
+//! conversion and batch processing) is implemented in Rust.
+//!
+//! The layout of the module mirrors the Python code:
+//!
+//! | Rust                | Python                          |
+//! |---------------------|---------------------------------|
+//! | [`color`]           | `processor.core._parse_color`   |
+//! | [`image`]           | the drawing primitives of Pillow |
+//! | [`exif`]            | `core.util.get_exif`            |
+//! | [`fonts`]           | `processor.generators.load_font` |
+//! | [`template`]        | `core.jinja2renders` + Jinja2   |
+//! | [`pipeline`]        | `processor.core.start_process`  |
+//! | [`filters`]         | `processor/filters.py`          |
+//! | [`generators`]      | `processor/generators.py`       |
+//! | [`mergers`]         | `processor/mergers.py`          |
+//! | [`io`]              | `core.util` (thumbnails, HEIC)  |
+
+pub mod color;
+pub mod exif;
+pub mod filters;
+pub mod fonts;
+pub mod generators;
+pub mod image;
+pub mod io;
+pub mod mergers;
+pub mod pipeline;
+pub mod processors;
+pub mod template;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use ::image::ImageDecoder;
+use rayon::prelude::*;
+use serde_json::Value as Json;
+use tauri::Emitter;
+
+use crate::engine::image::Img;
+use crate::engine::pipeline::start_process;
+
+/// The name of the event that is emitted to the webview.
+pub const PROCESS_EVENT: &str = "process:event";
+
+/// The default maximum size of a rendered preview.
+pub const DEFAULT_RENDER_PREVIEW_MAX_SIZE: u32 = 1440;
+/// The default maximum size of a thumbnail.
+pub const DEFAULT_THUMBNAIL_MAX_SIZE: u32 = 320;
+/// The default quality of a rendered preview.
+pub const DEFAULT_PREVIEW_QUALITY: u8 = 88;
+/// The default quality of a thumbnail.
+pub const DEFAULT_THUMBNAIL_QUALITY: u8 = 82;
+
+/// The folders the engine works with.
+#[derive(Debug, Clone)]
+pub struct Resources {
+    /// The writable data directory (`config.ini`, `templates/`).
+    pub data_dir: PathBuf,
+    /// The read only resource directory (`fonts/`, `logos/`).
+    pub resource_dir: PathBuf,
+    /// The folder with the templates.
+    pub templates_dir: PathBuf,
+    /// The folder with the fonts.
+    pub fonts_dir: PathBuf,
+    /// The folder with the logos.
+    pub logos_dir: PathBuf,
+    /// The cache folder.
+    pub cache_dir: PathBuf,
+    /// The path of `config.ini`.
+    pub config_path: PathBuf,
+}
+
+impl Resources {
+    /// Builds the resources out of the data and the resource directory.
+    pub fn new(data_dir: &Path, resource_dir: &Path, cache_dir: &Path) -> Resources {
+        Resources {
+            data_dir: data_dir.to_path_buf(),
+            resource_dir: resource_dir.to_path_buf(),
+            templates_dir: data_dir.join("templates"),
+            fonts_dir: resource_dir.join("fonts"),
+            logos_dir: resource_dir.join("logos"),
+            cache_dir: cache_dir.to_path_buf(),
+            config_path: data_dir.join("config.ini"),
+        }
+    }
+}
+
+/// Receives the events of a batch.
+pub trait EventSink: Send + Sync {
+    /// Emits an event.
+    fn emit(&self, event: &Json);
+}
+
+impl EventSink for tauri::AppHandle {
+    fn emit(&self, event: &Json) {
+        if let Err(err) = Emitter::emit(self, PROCESS_EVENT, event.clone()) {
+            log::error!("无法向界面发送事件: {err}");
+        }
+    }
+}
+
+/// The parameters of a batch.
+#[derive(Debug, Clone, Default)]
+pub struct BatchParams {
+    pub files: Vec<String>,
+    pub input_folder: Option<String>,
+    pub output_folder: Option<String>,
+    pub template_name: Option<String>,
+    pub override_existed: bool,
+    pub quality: Option<u8>,
+    pub subsampling: Option<u8>,
+    pub style_overrides: Option<Json>,
+}
+
+/// The result of a single file of a batch.
+#[derive(Debug, Clone)]
+pub struct FileResult {
+    pub current: String,
+    pub status: &'static str,
+    pub output_path: Option<String>,
+    pub error: Option<String>,
+}
+
+/// The image engine.
+pub struct Engine {
+    resources: Resources,
+    cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
+}
+
+impl Engine {
+    /// Creates a new engine.
+    pub fn new(resources: Resources) -> Engine {
+        Engine {
+            resources,
+            cancels: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// The folders the engine works with.
+    pub fn resources(&self) -> &Resources {
+        &self.resources
+    }
+
+    /// Reads the EXIF data of an image.
+    pub fn get_exif(&self, path: &Path) -> HashMap<String, String> {
+        exif::read_exif(path).into_iter().collect()
+    }
+
+    /// Renders a watermarked preview of an image.
+    pub fn render_preview(
+        &self,
+        path: &Path,
+        template_name: Option<&str>,
+        template_content: Option<&str>,
+        style_overrides: Option<&Json>,
+        max_size: u32,
+        quality: u8,
+    ) -> Result<(PathBuf, u32, u32), String> {
+        if !path.exists() {
+            return Err(format!("路径不存在: {}", path.display()));
+        }
+        if template_name.is_none() && template_content.is_none() {
+            return Err("渲染预览需要模板名称或模板内容".to_string());
+        }
+
+        let cache_dir = &self.resources.cache_dir;
+        std::fs::create_dir_all(cache_dir)
+            .map_err(|err| format!("无法创建缓存目录 {}: {err}", cache_dir.display()))?;
+
+        let target = cache_dir.join(io::preview_cache_name(
+            path,
+            template_name,
+            template_content,
+            style_overrides,
+            max_size,
+            quality,
+        ));
+        if target.exists() {
+            let (width, height) = image_size(&target).unwrap_or((0, 0));
+            return Ok((target, width, height));
+        }
+
+        let source = io::load_image(path)?;
+        let preview = io::thumbnail(&source, max_size);
+
+        // The EXIF data of the preview (the dimensions are the ones of the
+        // preview so that `vw()` and `vh()` compute exact values).
+        let mut exif = exif::read_exif(path);
+        exif.insert("ImageWidth".to_string(), preview.width.to_string());
+        exif.insert("ImageHeight".to_string(), preview.height.to_string());
+
+        let context = build_context(path, &exif);
+        let content = match template_content {
+            Some(content) if !content.trim().is_empty() => content.to_string(),
+            _ => self.template_content(template_name.unwrap_or_default())?,
+        };
+
+        let environment = template::build_environment(&self.resources);
+        let rendered = template::render(&environment, &content, &context)?;
+        let nodes: Vec<Json> = serde_json::from_str(&rendered)
+            .map_err(|err| format!("模板输出不是合法的 JSON: {err}"))?;
+        let nodes = template::apply_style_overrides(
+            &nodes,
+            style_overrides,
+            Some(preview.width),
+            Some(preview.height),
+        );
+
+        let output = start_process(
+            nodes,
+            None,
+            None,
+            Some(vec![Arc::new(preview)]),
+            Some(quality),
+            Some(2),
+            &self.resources,
+        )?;
+
+        let bytes = output.encode_jpeg(quality, 2)?;
+        io::write_atomic(&target, &bytes)?;
+
+        Ok((target, output.width, output.height))
+    }
+
+    /// Creates a thumbnail of an image.
+    pub fn make_thumbnail(
+        &self,
+        path: &Path,
+        max_size: u32,
+        quality: u8,
+    ) -> Result<PathBuf, String> {
+        if !path.exists() {
+            return Err(format!("路径不存在: {}", path.display()));
+        }
+
+        let cache_dir = &self.resources.cache_dir;
+        std::fs::create_dir_all(cache_dir)
+            .map_err(|err| format!("无法创建缓存目录 {}: {err}", cache_dir.display()))?;
+
+        let target = cache_dir.join(io::cache_name(path, max_size, "thumb_", "thumb"));
+        if target.exists() {
+            return Ok(target);
+        }
+
+        let source = io::load_image(path)?;
+        let flattened = source.flatten_rgb(io::THUMBNAIL_BACKGROUND);
+        let thumbnail = io::thumbnail(&flattened, max_size);
+        let bytes = thumbnail.encode_jpeg(quality, 2)?;
+        io::write_atomic(&target, &bytes)?;
+
+        Ok(target)
+    }
+
+    /// Converts an image into a JPEG (used for the HEIC preview).
+    pub fn convert_to_jpeg(
+        &self,
+        path: &Path,
+        max_size: u32,
+        quality: u8,
+    ) -> Result<PathBuf, String> {
+        if !path.exists() {
+            return Err(format!("路径不存在: {}", path.display()));
+        }
+
+        let cache_dir = &self.resources.cache_dir;
+        std::fs::create_dir_all(cache_dir)
+            .map_err(|err| format!("无法创建缓存目录 {}: {err}", cache_dir.display()))?;
+
+        let target = cache_dir.join(io::cache_name(path, max_size, "", ""));
+        if target.exists() {
+            return Ok(target);
+        }
+
+        let source = io::load_image(path)?;
+        let thumbnail = io::thumbnail(&source, max_size);
+        let bytes = thumbnail.encode_jpeg(quality, 2)?;
+        io::write_atomic(&target, &bytes)?;
+
+        Ok(target)
+    }
+
+    /// Reads the content of a template.
+    pub fn template_content(&self, template_name: &str) -> Result<String, String> {
+        let path = self.resources.templates_dir.join(format!("{template_name}.json"));
+        std::fs::read_to_string(&path)
+            .map_err(|err| format!("无法读取模板 {}: {err}", path.display()))
+    }
+
+    /// Cancels a running batch (`None` cancels every batch).
+    pub fn cancel(&self, batch_id: Option<&str>) {
+        let cancels = self.lock();
+        match batch_id {
+            Some(batch_id) => {
+                if let Some(flag) = cancels.get(batch_id) {
+                    flag.store(true, Ordering::Relaxed);
+                }
+            }
+            None => {
+                for flag in cancels.values() {
+                    flag.store(true, Ordering::Relaxed);
+                }
+            }
+        }
+    }
+
+    /// Runs a batch and reports the progress through the event sink.
+    pub fn process_batch(
+        &self,
+        sink: Arc<dyn EventSink>,
+        batch_id: &str,
+        params: BatchParams,
+    ) {
+        let total = params.files.len();
+        let flag = Arc::new(AtomicBool::new(false));
+        {
+            let mut cancels = self.lock();
+            cancels.insert(batch_id.to_string(), flag.clone());
+        }
+
+        sink.emit(&serde_json::json!({
+            "id": batch_id,
+            "type": "start",
+            "total": total,
+        }));
+
+        let template_content = match &params.template_name {
+            Some(name) => match self.template_content(name) {
+                Ok(content) => content,
+                Err(err) => {
+                    log::error!("批次 {batch_id}: 无法加载模板 {name}: {err}");
+                    sink.emit(&serde_json::json!({
+                        "id": batch_id,
+                        "type": "error",
+                        "ok": false,
+                        "error": err,
+                    }));
+                    sink.emit(&serde_json::json!({
+                        "id": batch_id,
+                        "type": "complete",
+                        "total": total,
+                        "processed": 0,
+                        "success": 0,
+                        "skipped": 0,
+                        "failure": total,
+                        "percent": 100,
+                        "cancelled": false,
+                    }));
+                    self.drop_cancel(batch_id);
+                    return;
+                }
+            },
+            None => {
+                let err = "批次缺少模板名称".to_string();
+                sink.emit(&serde_json::json!({
+                    "id": batch_id,
+                    "type": "error",
+                    "ok": false,
+                    "error": err,
+                }));
+                sink.emit(&serde_json::json!({
+                    "id": batch_id,
+                    "type": "complete",
+                    "total": total,
+                    "processed": 0,
+                    "success": 0,
+                    "skipped": 0,
+                    "failure": total,
+                    "percent": 100,
+                    "cancelled": false,
+                }));
+                self.drop_cancel(batch_id);
+                return;
+            }
+        };
+
+        if total == 0 {
+            sink.emit(&serde_json::json!({
+                "id": batch_id,
+                "type": "complete",
+                "total": 0,
+                "processed": 0,
+                "success": 0,
+                "skipped": 0,
+                "failure": 0,
+                "percent": 100,
+                "cancelled": false,
+            }));
+            self.drop_cancel(batch_id);
+            return;
+        }
+
+        let counters = Arc::new(Mutex::new(Counters::default()));
+        let environment = template::build_environment(&self.resources);
+
+        let results: Vec<FileResult> = params
+            .files
+            .par_iter()
+            .map(|file| {
+                if flag.load(Ordering::Relaxed) {
+                    return FileResult {
+                        current: file_name(file),
+                        status: "failure",
+                        output_path: None,
+                        error: Some("已取消".to_string()),
+                    };
+                }
+                self.process_one(file, &params, &template_content, &environment)
+            })
+            .collect();
+
+        // The progress events are emitted in the order of the files.
+        for result in &results {
+            let (processed, success, skipped, failure) = {
+                let mut snapshot = match counters.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                snapshot.processed += 1;
+                match result.status {
+                    "success" => snapshot.success += 1,
+                    "skipped" => snapshot.skipped += 1,
+                    _ => snapshot.failure += 1,
+                }
+                (
+                    snapshot.processed,
+                    snapshot.success,
+                    snapshot.skipped,
+                    snapshot.failure,
+                )
+            };
+            let percent = ((processed as f64 / total as f64) * 100.0).round() as i64;
+            sink.emit(&serde_json::json!({
+                "id": batch_id,
+                "type": "progress",
+                "total": total,
+                "processed": processed,
+                "success": success,
+                "skipped": skipped,
+                "failure": failure,
+                "percent": percent,
+                "current": result.current,
+                "status": result.status,
+                "output_path": result.output_path,
+                "error": result.error,
+            }));
+        }
+
+        let (processed, success, skipped, failure) = {
+            let snapshot = match counters.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            (
+                snapshot.processed,
+                snapshot.success,
+                snapshot.skipped,
+                snapshot.failure,
+            )
+        };
+        let cancelled = flag.load(Ordering::Relaxed) && processed < total;
+        sink.emit(&serde_json::json!({
+            "id": batch_id,
+            "type": "complete",
+            "total": total,
+            "processed": processed,
+            "success": success,
+            "skipped": skipped,
+            "failure": failure,
+            "percent": 100,
+            "cancelled": cancelled,
+        }));
+
+        self.drop_cancel(batch_id);
+    }
+
+    /// Processes a single file of a batch.
+    fn process_one(
+        &self,
+        file: &str,
+        params: &BatchParams,
+        template_content: &str,
+        environment: &template::Environment,
+    ) -> FileResult {
+        let source = PathBuf::from(file);
+        let current = file_name(file);
+
+        if !source.exists() {
+            return FileResult {
+                current,
+                status: "failure",
+                output_path: None,
+                error: Some(format!("文件不存在: {file}")),
+            };
+        }
+
+        let relative = relative_output_path(&source, params.input_folder.as_deref());
+        let output_path = match &params.output_folder {
+            Some(folder) if !folder.trim().is_empty() => PathBuf::from(folder).join(&relative),
+            _ => source.clone(),
+        };
+
+        if let Some(parent) = output_path.parent() {
+            if !parent.exists() {
+                if let Err(err) = std::fs::create_dir_all(parent) {
+                    return FileResult {
+                        current,
+                        status: "failure",
+                        output_path: None,
+                        error: Some(format!("无法创建目录 {}: {err}", parent.display())),
+                    };
+                }
+            }
+        }
+
+        if output_path.exists() && !params.override_existed {
+            return FileResult {
+                current,
+                status: "skipped",
+                output_path: Some(output_path.to_string_lossy().to_string()),
+                error: None,
+            };
+        }
+
+        let exif = exif::read_exif(&source);
+        let context = build_context(&source, &exif);
+
+        let rendered = match template::render(environment, template_content, &context) {
+            Ok(rendered) => rendered,
+            Err(err) => {
+                return FileResult {
+                    current,
+                    status: "failure",
+                    output_path: None,
+                    error: Some(err),
+                }
+            }
+        };
+
+        let nodes: Vec<Json> = match serde_json::from_str(&rendered) {
+            Ok(nodes) => nodes,
+            Err(err) => {
+                return FileResult {
+                    current,
+                    status: "failure",
+                    output_path: None,
+                    error: Some(format!("模板输出不是合法的 JSON: {err}")),
+                }
+            }
+        };
+
+        let nodes = if params.style_overrides.is_some() {
+            let (width, height) = image_size(&source).unwrap_or((0, 0));
+            template::apply_style_overrides(
+                &nodes,
+                params.style_overrides.as_ref(),
+                Some(width),
+                Some(height),
+            )
+        } else {
+            nodes
+        };
+
+        match start_process(
+            nodes,
+            Some(&source.to_string_lossy()),
+            Some(&output_path.to_string_lossy()),
+            None,
+            params.quality,
+            params.subsampling,
+            &self.resources,
+        ) {
+            Ok(_) => FileResult {
+                current,
+                status: "success",
+                output_path: Some(output_path.to_string_lossy().to_string()),
+                error: None,
+            },
+            Err(err) => {
+                log::error!("处理文件失败 {file}: {err}");
+                FileResult {
+                    current,
+                    status: "failure",
+                    output_path: None,
+                    error: Some(err),
+                }
+            }
+        }
+    }
+
+    /// Removes the cancel flag of a batch.
+    fn drop_cancel(&self, batch_id: &str) {
+        let mut cancels = self.lock();
+        cancels.remove(batch_id);
+    }
+
+    /// Locks the cancel registry.
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<AtomicBool>>> {
+        match self.cancels.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        }
+    }
+}
+
+/// Creates a new batch identifier.
+pub fn new_batch_id() -> String {
+    use std::sync::atomic::AtomicU64;
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let sequence = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
+    format!("batch-{now}-{sequence}")
+}
+
+/// The counters of a batch.
+#[derive(Debug, Default)]
+struct Counters {
+    processed: usize,
+    success: usize,
+    skipped: usize,
+    failure: usize,
+}
+
+/// The name of a file.
+fn file_name(path: &str) -> String {
+    Path::new(path)
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.to_string())
+}
+
+/// Builds the template context of an image.
+fn build_context(path: &Path, exif: &exif::ExifData) -> Json {
+    let absolute = io::absolute(path);
+    let exif = Json::Object(
+        exif.iter()
+            .map(|(key, value)| (key.clone(), Json::String(value.clone())))
+            .collect(),
+    );
+    let file_path = absolute.to_string_lossy().replace('\\', "/");
+    let file_dir = absolute
+        .parent()
+        .map(|parent| parent.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_default();
+    let file_name = absolute
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().to_string())
+        .unwrap_or_default();
+
+    serde_json::json!({
+        "exif": exif,
+        "filename": file_name,
+        "file_dir": file_dir,
+        "file_path": file_path,
+        "files": [file_path],
+    })
+}
+
+/// Computes the relative output path of a file.
+///
+/// Files that do not live inside the input folder are flattened into the
+/// output folder (the same fallback the Python implementation uses).
+fn relative_output_path(source: &Path, input_folder: Option<&str>) -> PathBuf {
+    let Some(input_folder) = input_folder else {
+        return source
+            .file_name()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| source.to_path_buf());
+    };
+    if input_folder.trim().is_empty() {
+        return source
+            .file_name()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| source.to_path_buf());
+    }
+
+    let input = PathBuf::from(input_folder);
+    match source.strip_prefix(&input) {
+        Ok(relative) if !relative.as_os_str().is_empty() => relative.to_path_buf(),
+        _ => source
+            .file_name()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| source.to_path_buf()),
+    }
+}
+
+/// Reads the dimensions of an image.
+fn image_size(path: &Path) -> Option<(u32, u32)> {
+    let file = std::fs::File::open(path).ok()?;
+    let reader = std::io::BufReader::new(file);
+    let decoder = ::image::ImageReader::new(reader)
+        .with_guessed_format()
+        .ok()?
+        .into_decoder()
+        .ok()?;
+    Some(decoder.dimensions())
+}
+
+/// Renders an image with a template (used by the tests).
+pub fn render_template(
+    resources: &Resources,
+    template_content: &str,
+    path: &Path,
+) -> Result<Img, String> {
+    let environment = template::build_environment(resources);
+    let exif = exif::read_exif(path);
+    let context = build_context(path, &exif);
+    let rendered = template::render(&environment, template_content, &context)?;
+    let nodes: Vec<Json> = serde_json::from_str(&rendered)
+        .map_err(|err| format!("模板输出不是合法的 JSON: {err}"))?;
+    start_process(nodes, Some(&path.to_string_lossy()), None, None, Some(90), Some(2), resources)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flattens_paths_outside_of_the_input_folder() {
+        let source = Path::new("/tmp/photos/a.jpg");
+        assert_eq!(
+            relative_output_path(source, Some("/tmp/photos")),
+            PathBuf::from("a.jpg")
+        );
+        assert_eq!(
+            relative_output_path(source, Some("/tmp/other")),
+            PathBuf::from("a.jpg")
+        );
+        assert_eq!(
+            relative_output_path(source, None),
+            PathBuf::from("a.jpg")
+        );
+    }
+}

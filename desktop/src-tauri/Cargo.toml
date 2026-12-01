@@ -18,16 +18,28 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
-tauri-plugin-shell = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["sync", "time"] }
 log = "0.4"
 env_logger = "0.11"
+image = "0.25"
+ab_glyph = "0.2"
+minijinja = { version = "3", features = ["builtins"] }
+rayon = "1"
+sha2 = "0.10"
+kamadak-exif = "0.6"
 
 [profile.release]
 codegen-units = 1
 lto = true
 opt-level = "s"
-panic = "abort"
 strip = true
+
+# The test suite renders the built-in templates with a 50 megapixel photo,
+# which is far too slow without optimisations.
+[profile.test]
+opt-level = 2
+
+[profile.test.package."*"]
+opt-level = 3

@@ -1,17 +1,21 @@
 //! Semi-Utils Pro — Tauri v2 desktop shell.
 //!
 //! The backend exposes the commands that the React frontend invokes (see
-//! [`commands`]) and manages the Python worker that does the heavy lifting
-//! (watermarking, EXIF extraction, HEIC conversion).
+//! [`commands`]) and drives the native Rust engine that does the heavy
+//! lifting (watermarking, EXIF extraction, HEIC conversion).
+//!
+//! Everything runs in-process: there is no Python sidecar and no external
+//! worker process anymore.
 
 pub mod commands;
+pub mod engine;
 pub mod ini;
 
 use std::sync::Arc;
 
 use tauri::Manager;
 
-use commands::worker::WorkerManager;
+use engine::{Engine, Resources};
 
 /// Builds and runs the desktop application.
 pub fn run() {
@@ -23,7 +27,6 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_shell::init())
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
             commands::save_config,
@@ -44,15 +47,30 @@ pub fn run() {
             commands::cancel_process,
         ])
         .setup(|app| {
-            let handle = app.handle().clone();
-            app.manage(Arc::new(WorkerManager::new(handle)));
-
             match commands::paths::initialize(app.handle()) {
                 Ok(paths) => {
                     log::info!("数据目录: {}", paths.data_dir.display());
                     log::info!("资源目录: {}", paths.resource_dir.display());
+
+                    let resources = Resources::new(
+                        &paths.data_dir,
+                        &paths.resource_dir,
+                        &paths.cache_dir,
+                    );
+                    app.manage(Arc::new(Engine::new(resources)));
                 }
-                Err(err) => log::error!("初始化应用目录失败: {err}"),
+                Err(err) => {
+                    log::error!("初始化应用目录失败: {err}");
+                    // Fall back to the folders of the repository so that the
+                    // application stays usable.
+                    let root = commands::paths::repo_root();
+                    let resources = Resources::new(
+                        &root.join("config"),
+                        &root.join("config"),
+                        &root.join(".cache").join("semi-utils"),
+                    );
+                    app.manage(Arc::new(Engine::new(resources)));
+                }
             }
 
             Ok(())
@@ -61,9 +79,9 @@ pub fn run() {
         .expect("无法创建 Tauri 应用")
         .run(|app, event| match event {
             tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => {
-                // Stop the Python worker before the application goes away.
-                let worker = app.state::<Arc<WorkerManager>>();
-                worker.shutdown();
+                // Cancel every running batch before the application goes away.
+                let engine = app.state::<Arc<Engine>>();
+                engine.cancel(None);
             }
             _ => {}
         });

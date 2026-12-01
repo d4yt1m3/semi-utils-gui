@@ -1,179 +1,79 @@
-# Worker protocol (NDJSON over stdin/stdout)
+# The native image engine
 
-The desktop shell (`desktop/src-tauri`) does not implement the image processing
-itself — a long running Python process (*worker*) does the heavy lifting
-(watermarking, EXIF extraction, HEIC conversion).
-
-The worker is started by the Rust backend and speaks **NDJSON**: one JSON
-object per line.
+The desktop shell (`desktop/src-tauri`) implements the complete image
+processing pipeline in **Rust**. There is no Python sidecar and no external
+worker process any more — the Tauri commands call the engine directly.
 
 ```
-┌────────────────────────────┐        stdin (requests)        ┌──────────────┐
-│  Rust backend (Tauri)      │  ───────────────────────────▶  │ Python worker │
-│                            │                                 │              │
-│                            │  ◀───────────────────────────  │              │
-└────────────────────────────┘        stdout (responses/events)└──────────────┘
+┌────────────────────────────┐        in process calls        ┌────────────────────┐
+│  React frontend (webview)  │  ───────────────────────────▶  │  Rust engine       │
+│                            │                                 │  (src/engine)      │
+│                            │  ◀───────────────────────────  │                    │
+└────────────────────────────┘        process:event          └────────────────────┘
 ```
 
-* **Development** (`cargo tauri dev`): the worker is started with the Python
-  interpreter of the repository — `<repo>/.venv/bin/python`, `uv run python`
-  or `python3` — and runs `<repo>/worker.py`.
-* **Release**: the bundled sidecar `semi-utils-worker` is started. It is built
-  by `node desktop/scripts/build-sidecar.mjs` and copied to
-  `desktop/src-tauri/binaries/semi-utils-worker-<target-triple>`.
+## The modules
 
-## Command line arguments
+| Module               | Responsibility                                              |
+| -------------------- | ----------------------------------------------------------- |
+| `engine/mod.rs`      | The `Engine` facade: previews, thumbnails, batches           |
+| `engine/color.rs`    | Colour parsing (`processor.core._parse_color`)               |
+| `engine/image.rs`    | The drawing primitives (paste, crop, resize, blur)           |
+| `engine/exif.rs`     | EXIF extraction (`exiftool` or the pure Rust fallback)       |
+| `engine/fonts.rs`    | Font loading and text rendering                             |
+| `engine/io.rs`       | Loading, saving and the on-disk caches                      |
+| `engine/template.rs` | The Jinja2 environment and the style overrides               |
+| `engine/pipeline.rs` | The processing pipeline (`processor.core.start_process`)     |
+| `engine/filters.rs`  | The ten filters                                              |
+| `engine/generators.rs` | The five generators                                         |
+| `engine/mergers.rs`  | The two mergers                                              |
 
-| Argument            | Development                        | Release                              |
-| ------------------- | ---------------------------------- | ------------------------------------ |
-| `--data-dir`        | `<repo>/config`                    | `<app data dir>/config`              |
-| `--resource-dir`    | `<repo>/config`                    | `<resource dir>/config`              |
-| `--log-dir`         | `<repo>/logs`                      | `<app log dir>`                      |
-| `--exiftool-path`   | –                                  | `<resource dir>/exiftool/exiftool`   |
+## Commands
 
-`--data-dir` and `--resource-dir` both point at a directory that contains
-`config.ini` and a `templates/` folder:
+Every command uses snake_case arguments (`#[tauri::command(rename_all =
+"snake_case")]`), the IPC contract did not change.
 
-* `--data-dir` — the *writable* configuration of the running application.
-* `--resource-dir` — the read-only defaults that are shipped with the app
-  (fonts, logos, default templates).
-
-`--exiftool-path` is only passed when the bundled `exiftool` executable
-exists (release builds only).
-
-## Requests
-
-Every request is a single JSON object with a unique numeric `id`:
-
-```json
-{"id": 1, "method": "process_batch", "params": {}}
-```
-
-| Method          | Params                                                                   | Result                                   |
-| --------------- | ------------------------------------------------------------------------ | ---------------------------------------- |
-| `process_batch` | `batch_id`, `files`, `input_folder`, `output_folder`, `template_name`, `override_existed`, `quality`, `subsampling` | `{ "batch_id": "batch-…", "total": 12 }` |
-| `cancel`        | `batch_id` (may be `null`)                                              | `{ "cancelled": true }`                   |
-| `preview_heic`  | `path`, `cache_dir`                                                      | `{ "path": "/abs/converted.jpg" }`       |
-| `get_exif`      | `path`                                                                   | `{ "ISO": "100", … }`                    |
-
-## Responses
-
-A response always carries the `id` of the request:
-
-```json
-{"id": 1, "type": "result", "result": {"batch_id": "batch-1", "total": 12}}
-{"id": 1, "type": "error", "error": "boom"}
-```
-
-`error` may be a string or an object with a `message` field.
+| Command                   | Arguments                | Result                                   |
+| ------------------------- | ------------------------ | ---------------------------------------- |
+| `preview_image`           | `path`                   | `{ resolved_path, is_converted }`        |
+| `get_image_exif`          | `path`                   | `{ "ISO": "100", … }`                    |
+| `render_watermark_preview`| `payload`                | `{ resolved_path, is_converted }`        |
+| `get_thumbnail`           | `path`                   | `{ resolved_path, is_converted }`        |
+| `start_process`           | `payload`                | `"batch-…"`                              |
+| `cancel_process`          | `batch_id` (optional)    | `null`                                   |
 
 ## Events
 
-Events do **not** carry an `id`; they are forwarded to the webview as the
-Tauri event `process:event`:
+A running batch reports its progress with the `process:event` event:
 
 ```json
-{"type": "start", "data": {"total": 12, "message": "开始处理 12 个文件…"}}
-{"type": "progress", "data": {"processed": 3, "success": 3, "current": "a.jpg"}}
-{"type": "complete", "data": {"processed": 12, "success": 11, "skipped": 1}}
-{"type": "error", "data": {"message": "boom"}}
+{ "id": "batch-1", "type": "start",    "total": 12 }
+{ "id": "batch-1", "type": "progress", "total": 12, "processed": 1, "success": 1,
+  "skipped": 0, "failure": 0, "percent": 8, "current": "a.jpg",
+  "status": "success", "output_path": "/out/a.jpg", "error": null }
+{ "id": "batch-1", "type": "complete", "total": 12, "processed": 12,
+  "success": 11, "skipped": 1, "failure": 0, "percent": 100, "cancelled": false }
 ```
 
-Supported event types: `start`, `progress`, `complete`, `error`.
+A failure of the whole batch is reported with `"type": "error"`.
 
-The payload that reaches the webview contains the `type`, the original `data`
-object **and** all fields of `data` inlined at the top level, so both
+## Cancellation
 
-```js
-payload.data.processed
-payload.processed
-```
+`cancel_process` flips the `AtomicBool` of the batch. Every file that is
+still queued is skipped, the batch reports `cancelled: true` and the files
+that were already processed stay untouched.
 
-work.
+## EXIF
 
-## Tauri commands (webview → backend)
+The engine uses `exiftool` when it can be found (the `SEMI_UTILS_EXIFTOOL_PATH`
+environment variable, the bundled `exiftool` folder or the `PATH`). When the
+tool is missing, a pure Rust implementation (`kamadak-exif`) takes over, so
+the application also works without `exiftool`. Both variants return the same
+keys (`CameraModelName`, `FocalLengthIn35mmFormat`, `AperatureValue`,
+`FNumber`, `ShutterSpeed`, `ISO`, `LensModel`, `DateTimeOriginal`,
+`ImageWidth`, `ImageHeight`, `Make`, …).
 
-All commands use **snake_case** arguments, e.g.
-`invoke('scan_file_trees', { input_folder, output_folder, suffixes })`.
+## HEIC
 
-| Command                  | Arguments                                  | Result                     |
-| ------------------------ | ------------------------------------------ | -------------------------- |
-| `get_config`             | –                                          | `AppConfigResponse`        |
-| `save_config`            | `payload`                                  | `null`                     |
-| `list_templates`         | –                                          | `string[]`                 |
-| `get_template`           | `template_name`                            | `string`                   |
-| `create_template`        | `template_name`, `content`                 | `null`                     |
-| `delete_template`        | `template_name`                            | `null`                     |
-| `scan_file_trees`        | `input_folder`, `output_folder`, `suffixes`| `FileTreesResponse`        |
-| `pick_folder`            | `default_path`                             | `string \| null`           |
-| `reveal_in_file_manager` | `path`                                     | `null`                     |
-| `preview_image`          | `path`                                     | `PreviewImageResponse`     |
-| `get_image_exif`         | `path`                                     | `object`                   |
-| `start_process`          | `payload`                                  | `string` (batch id)        |
-| `cancel_process`         | `batch_id`                                 | `null`                     |
-
-### `AppConfigResponse`
-
-```json
-{
-  "input_folder": "./input",
-  "output_folder": "./output",
-  "override_existed": false,
-  "quality": 90,
-  "subsampling": 2,
-  "supported_file_suffixes": ".jpeg,.jpg,.png,.heic",
-  "template_name": "标准水印",
-  "template": "…",
-  "templates": ["标准水印", "背景模糊"],
-  "app_version": "2.1.5"
-}
-```
-
-### `SaveConfigPayload`
-
-```json
-{
-  "input_folder": "./input",
-  "output_folder": "./output",
-  "override_existed": false,
-  "quality": 90,
-  "template_name": "标准水印",
-  "template": "…"
-}
-```
-
-### `StartProcessPayload`
-
-```json
-{
-  "files": ["/abs/a.jpg"],
-  "input_folder": "/abs/input",
-  "output_folder": "/abs/output",
-  "template_name": "标准水印",
-  "override_existed": false,
-  "quality": 90,
-  "subsampling": 2
-}
-```
-
-### `FileTreesResponse`
-
-```json
-{
-  "input_files": [
-    { "label": "subdir", "value": "/abs/path/subdir", "is_file": false, "children": [] }
-  ],
-  "output_files": []
-}
-```
-
-Folders carry a `children` array, files do not.
-
-### `PreviewImageResponse`
-
-```json
-{ "resolved_path": "/abs/path/to/image.jpg", "is_converted": false }
-```
-
-HEIC/HEIF images are converted by the worker (`preview_heic`) and the response
-contains the path of the converted JPEG (`is_converted: true`).
+HEIC / HEIF images are converted with the `sips` tool of macOS. On every
+other platform the engine returns a clear error message.

@@ -8,7 +8,6 @@ pub mod config;
 pub mod files;
 pub mod paths;
 pub mod templates;
-pub mod worker;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,9 +17,9 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::engine::{BatchParams, Engine, EventSink, DEFAULT_RENDER_PREVIEW_MAX_SIZE};
 use config::{AppConfigResponse, RenderPreviewPayload, SaveConfigPayload, StartProcessPayload};
 use files::{FileTreeNode, FileTreesResponse, PhotoEntry};
-use worker::WorkerManager;
 
 /// The response of the `preview_image` command.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -188,33 +187,26 @@ pub fn reveal_in_file_manager(app: AppHandle, path: String) -> Result<(), String
 
 /// Returns the path of the image that should be displayed by the frontend.
 ///
-/// HEIC images are converted to JPEG by the Python worker, every other format
+/// HEIC images are converted to JPEG by the native engine, every other format
 /// is returned as an absolute path.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn preview_image(
     app: AppHandle,
-    worker: State<'_, Arc<WorkerManager>>,
+    engine: State<'_, Arc<Engine>>,
     path: String,
 ) -> Result<PreviewImageResponse, String> {
     let resolved = resolve_existing_path(&app, &path)?;
+    let engine = engine.inner().clone();
 
-    if worker::is_heic(&resolved) {
-        let paths = paths::resolve(&app)?;
-        let response = worker
-            .call(
-                "preview_heic",
-                serde_json::json!({
-                    "path": resolved.to_string_lossy(),
-                    "cache_dir": paths.cache_dir.to_string_lossy(),
-                }),
-            )
-            .await?;
-
-        let converted = worker::extract_path(&response)
-            .ok_or_else(|| "worker 未返回转换后的图片路径".to_string())?;
+    if crate::engine::io::is_heic(&resolved) {
+        let converted = tauri::async_runtime::spawn_blocking(move || {
+            engine.convert_to_jpeg(&resolved, 1600, 88)
+        })
+        .await
+        .map_err(|err| format!("HEIC 转换失败: {err}"))??;
 
         return Ok(PreviewImageResponse {
-            resolved_path: converted,
+            resolved_path: converted.to_string_lossy().to_string(),
             is_converted: true,
         });
     }
@@ -229,24 +221,17 @@ pub async fn preview_image(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn get_image_exif(
     app: AppHandle,
-    worker: State<'_, Arc<WorkerManager>>,
+    engine: State<'_, Arc<Engine>>,
     path: String,
 ) -> Result<serde_json::Value, String> {
     let resolved = resolve_existing_path(&app, &path)?;
+    let engine = engine.inner().clone();
 
-    let response = worker
-        .call(
-            "get_exif",
-            serde_json::json!({
-                "path": resolved.to_string_lossy(),
-            }),
-        )
-        .await?;
+    let exif = tauri::async_runtime::spawn_blocking(move || engine.get_exif(&resolved))
+        .await
+        .map_err(|err| format!("读取 EXIF 失败: {err}"))?;
 
-    Ok(response
-        .get("exif")
-        .cloned()
-        .unwrap_or(response))
+    serde_json::to_value(exif).map_err(|err| format!("无法序列化 EXIF 数据: {err}"))
 }
 
 /// Opens the native file picker and returns the selected files.
@@ -312,34 +297,32 @@ pub async fn expand_import_paths(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn render_watermark_preview(
     app: AppHandle,
-    worker: State<'_, Arc<WorkerManager>>,
+    engine: State<'_, Arc<Engine>>,
     payload: RenderPreviewPayload,
 ) -> Result<PreviewImageResponse, String> {
     let resolved = resolve_existing_path(&app, &payload.path)?;
-    let cache_dir = paths::resolve(&app)?.cache_dir;
+    let engine = engine.inner().clone();
 
-    std::fs::create_dir_all(&cache_dir)
-        .map_err(|err| format!("无法创建缓存目录 {}: {err}", cache_dir.display()))?;
+    let template_name = payload.template_name.clone();
+    let template_content = payload.template_content.clone();
+    let style_overrides = payload.style_overrides.clone();
+    let max_size = payload.max_size.unwrap_or(DEFAULT_RENDER_PREVIEW_MAX_SIZE);
 
-    let response = worker
-        .call(
-            "render_preview",
-            serde_json::json!({
-                "path": resolved.to_string_lossy(),
-                "template_name": payload.template_name,
-                "template_content": payload.template_content,
-                "style_overrides": payload.style_overrides,
-                "cache_dir": cache_dir.to_string_lossy(),
-                "max_size": payload.max_size.unwrap_or(1440),
-            }),
+    let (converted, _width, _height) = tauri::async_runtime::spawn_blocking(move || {
+        engine.render_preview(
+            &resolved,
+            template_name.as_deref(),
+            template_content.as_deref(),
+            style_overrides.as_ref(),
+            max_size,
+            88,
         )
-        .await?;
-
-    let converted = worker::extract_path(&response)
-        .ok_or_else(|| "worker 未返回预览图片路径".to_string())?;
+    })
+    .await
+    .map_err(|err| format!("渲染预览失败: {err}"))??;
 
     Ok(PreviewImageResponse {
-        resolved_path: converted,
+        resolved_path: converted.to_string_lossy().to_string(),
         is_converted: true,
     })
 }
@@ -348,31 +331,20 @@ pub async fn render_watermark_preview(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn get_thumbnail(
     app: AppHandle,
-    worker: State<'_, Arc<WorkerManager>>,
+    engine: State<'_, Arc<Engine>>,
     path: String,
 ) -> Result<PreviewImageResponse, String> {
     let resolved = resolve_existing_path(&app, &path)?;
-    let cache_dir = paths::resolve(&app)?.cache_dir;
+    let engine = engine.inner().clone();
 
-    std::fs::create_dir_all(&cache_dir)
-        .map_err(|err| format!("无法创建缓存目录 {}: {err}", cache_dir.display()))?;
-
-    let response = worker
-        .call(
-            "make_thumbnail",
-            serde_json::json!({
-                "path": resolved.to_string_lossy(),
-                "cache_dir": cache_dir.to_string_lossy(),
-                "max_size": 320,
-            }),
-        )
-        .await?;
-
-    let converted = worker::extract_path(&response)
-        .ok_or_else(|| "worker 未返回缩略图路径".to_string())?;
+    let converted = tauri::async_runtime::spawn_blocking(move || {
+        engine.make_thumbnail(&resolved, 320, 82)
+    })
+    .await
+    .map_err(|err| format!("生成缩略图失败: {err}"))??;
 
     Ok(PreviewImageResponse {
-        resolved_path: converted,
+        resolved_path: converted.to_string_lossy().to_string(),
         is_converted: true,
     })
 }
@@ -381,39 +353,45 @@ pub async fn get_thumbnail(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn start_process(
     app: AppHandle,
-    worker: State<'_, Arc<WorkerManager>>,
+    engine: State<'_, Arc<Engine>>,
     payload: StartProcessPayload,
 ) -> Result<String, String> {
-    let batch_id = worker::new_batch_id();
+    let batch_id = crate::engine::new_batch_id();
 
-    // The worker receives absolute folders so that it always writes to the
+    // The engine receives absolute folders so that it always writes to the
     // same place as the file tree that is shown in the UI. A drag & drop
     // import does not need an input folder at all.
     let input_folder = if payload.input_folder.trim().is_empty() {
-        String::new()
+        None
     } else {
-        paths::resolve_folder(&app, &payload.input_folder)
-            .to_string_lossy()
-            .to_string()
+        Some(
+            paths::resolve_folder(&app, &payload.input_folder)
+                .to_string_lossy()
+                .to_string(),
+        )
     };
     let output_folder = paths::resolve_folder(&app, &payload.output_folder);
 
-    worker
-        .send_with_id(
-            &batch_id,
-            "process_batch",
-            serde_json::json!({
-                "files": payload.files,
-                "input_folder": input_folder,
-                "output_folder": output_folder.to_string_lossy(),
-                "template_name": payload.template_name,
-                "override_existed": payload.override_existed,
-                "quality": payload.quality,
-                "subsampling": payload.subsampling,
-                "style_overrides": payload.style_overrides,
-            }),
-        )
-        .map_err(|err| format!("无法启动处理任务: {err}"))?;
+    let params = BatchParams {
+        files: payload.files.clone(),
+        input_folder,
+        output_folder: Some(output_folder.to_string_lossy().to_string()),
+        template_name: Some(payload.template_name.clone()),
+        override_existed: payload.override_existed,
+        quality: Some(payload.quality.clamp(1, 100) as u8),
+        subsampling: Some(payload.subsampling.clamp(0, 3) as u8),
+        style_overrides: payload.style_overrides.clone(),
+    };
+
+    let engine = engine.inner().clone();
+    let sink: Arc<dyn EventSink> = Arc::new(app.clone());
+    let batch = batch_id.clone();
+
+    // The batch runs on a blocking thread; the progress is reported with the
+    // `process:event` event.
+    tauri::async_runtime::spawn_blocking(move || {
+        engine.process_batch(sink, &batch, params);
+    });
 
     Ok(batch_id)
 }
@@ -421,18 +399,11 @@ pub async fn start_process(
 /// Cancels a running batch.
 #[tauri::command(rename_all = "snake_case")]
 pub fn cancel_process(
-    worker: State<'_, Arc<WorkerManager>>,
+    engine: State<'_, Arc<Engine>>,
     batch_id: Option<String>,
 ) -> Result<(), String> {
-    worker
-        .send(
-            "cancel",
-            serde_json::json!({
-                "target_id": batch_id,
-            }),
-        )
-        .map(|_| ())
-        .map_err(|err| format!("无法取消处理任务: {err}"))
+    engine.cancel(batch_id.as_deref());
+    Ok(())
 }
 
 /// Resolves a path and makes sure that it exists.
