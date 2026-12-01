@@ -71,6 +71,9 @@ pub struct SaveConfigPayload {
     pub template_name: String,
     #[serde(default)]
     pub template: String,
+    /// Chroma subsampling (`0` = 4:4:4, `1` = 4:2:2, `2` = 4:2:0).
+    #[serde(default)]
+    pub subsampling: Option<u8>,
 }
 
 fn default_quality() -> i64 {
@@ -95,10 +98,33 @@ pub struct StartProcessPayload {
     pub quality: i64,
     #[serde(default = "default_subsampling", deserialize_with = "flexible_i64")]
     pub subsampling: i64,
+    /// Style overrides that are handed over to the renderer.
+    #[serde(default)]
+    pub style_overrides: Option<serde_json::Value>,
 }
 
 fn default_subsampling() -> i64 {
     DEFAULT_SUBSAMPLING
+}
+
+/// The payload accepted by the `render_watermark_preview` command.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct RenderPreviewPayload {
+    /// Path of the photo that should be rendered.
+    pub path: String,
+    /// Name of the template that should be used.
+    #[serde(default)]
+    pub template_name: Option<String>,
+    /// Content of the template that should be used.
+    #[serde(default)]
+    pub template_content: Option<String>,
+    /// Style overrides that are handed over to the renderer.
+    #[serde(default)]
+    pub style_overrides: Option<serde_json::Value>,
+    /// Maximum size (width / height) of the preview.
+    #[serde(default)]
+    pub max_size: Option<u32>,
 }
 
 /// Accepts both numbers and numeric strings (the UI may send either).
@@ -355,5 +381,38 @@ mod tests {
         assert_eq!(payload.quality, DEFAULT_QUALITY);
         assert_eq!(payload.subsampling, DEFAULT_SUBSAMPLING);
         assert!(!payload.override_existed);
+        assert!(payload.input_folder.is_empty());
+        assert!(payload.style_overrides.is_none());
+    }
+
+    #[test]
+    fn start_payload_accepts_style_overrides() {
+        let payload: StartProcessPayload = serde_json::from_str(
+            r#"{"files":["/a.jpg"],"style_overrides":{"opacity":0.5}}"#,
+        )
+        .unwrap();
+        let overrides = payload.style_overrides.expect("style overrides missing");
+        assert_eq!(overrides["opacity"], serde_json::json!(0.5));
+    }
+
+    #[test]
+    fn render_preview_payload_tolerates_missing_fields() {
+        let payload: RenderPreviewPayload =
+            serde_json::from_str(r#"{"path":"/tmp/a.jpg"}"#).unwrap();
+        assert_eq!(payload.path, "/tmp/a.jpg");
+        assert!(payload.template_name.is_none());
+        assert!(payload.template_content.is_none());
+        assert!(payload.style_overrides.is_none());
+        assert!(payload.max_size.is_none());
+    }
+
+    #[test]
+    fn save_payload_accepts_subsampling() {
+        let payload: SaveConfigPayload =
+            serde_json::from_str(r#"{"input_folder":"/a","subsampling":1}"#).unwrap();
+        assert_eq!(payload.subsampling, Some(1));
+
+        let payload: SaveConfigPayload = serde_json::from_str(r#"{"input_folder":"/a"}"#).unwrap();
+        assert!(payload.subsampling.is_none());
     }
 }
