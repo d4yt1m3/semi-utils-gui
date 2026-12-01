@@ -1,0 +1,12 @@
+# Build artifacts of the Rust backend.
+/target
+/gen
+
+# The sidecar binary is produced by `node desktop/scripts/build-sidecar.mjs`.
+/binaries/*
+!/binaries/.gitkeep
+
+# `exiftool` is downloaded by the CI pipeline.
+/resources/exiftool/*
+!/resources/exiftool/.gitkeep
+!/resources/exiftool/

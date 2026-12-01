@@ -16,92 +16,94 @@ jobs:
     runs-on: windows-latest
 
     steps:
-    - name: Checkout repository source code into 'dist'
-      uses: actions/checkout@v4
+      - name: Checkout repository source code
+        uses: actions/checkout@v4
 
-    - name: Set up Python
-      uses: actions/setup-python@v2
-      with:
-        python-version: '3.13'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
 
-    - name: Install Dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-        pip install pyinstaller
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
 
-    - name: Build Executable
-      run: |
-        pyinstaller ./build_win_pkg.spec
+      - name: Set up pnpm
+        run: npm install -g pnpm@9
 
-    - name: Prepare Package and Unpack ExifTool
-      shell: pwsh
-      run: |
-        # 1. 设置脚本在遇到任何错误时立即停止，这是 CI/CD 的最佳实践
-        $ErrorActionPreference = "Stop"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
-        # 2. 定义目标目录变量，便于维护
-        $distPath = "./dist"
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
 
-        # 3. 批量移动文件和文件夹，代码更简洁
-        Write-Host "Moving resources to $distPath"
-        $itemsToMove = @("./config", "./pyproject.toml")
-        Move-Item -Path $itemsToMove -Destination $distPath -Force
+      - name: Install frontend dependencies
+        working-directory: desktop
+        run: pnpm install --no-frozen-lockfile
 
-        # 4. 批量创建所需目录
-        Write-Host "Creating subdirectories in $distPath"
-        @("input", "output", "exiftool") | ForEach-Object {
-            New-Item -Path (Join-Path $distPath $_) -ItemType Directory -Force | Out-Null
-        }
+      - name: Build Python sidecar
+        run: node desktop/scripts/build-sidecar.mjs
 
-        # 5. 下载并正确解压 ExifTool
-        Write-Host "Downloading ExifTool..."
-        $zipFile = "exiftool.zip"
-        $exiftoolDestPath = Join-Path $distPath "exiftool"
+      - name: Download and unpack ExifTool
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
 
-        Invoke-WebRequest -Uri "${{ env.EXIFTOOL_URL }}" -OutFile $zipFile
+          $resourcePath = "desktop/src-tauri/resources/exiftool"
+          New-Item -Path $resourcePath -ItemType Directory -Force | Out-Null
 
-        Write-Host "Expanding ExifTool archive..."
-        Expand-Archive -Path $zipFile -DestinationPath $exiftoolDestPath -Force
+          Write-Host "Downloading ExifTool..."
+          $zipFile = "exiftool.zip"
+          Invoke-WebRequest -Uri "${{ env.EXIFTOOL_URL }}" -OutFile $zipFile
 
-        # --- 解决多一层目录问题的核心逻辑 ---
-        # 查找解压后可能产生的唯一子目录
-        $subFolder = Get-ChildItem -Path $exiftoolDestPath -Directory | Select-Object -First 1
+          Write-Host "Expanding ExifTool archive..."
+          Expand-Archive -Path $zipFile -DestinationPath $resourcePath -Force
 
-        if ($null -ne $subFolder) {
-            Write-Host "Correcting directory structure. Moving items from $($subFolder.FullName) ..."
-            # 将子目录内的所有内容移动到上一级
-            Move-Item -Path (Join-Path $subFolder.FullName "*") -Destination $exiftoolDestPath -Force
-            # 删除现在已经为空的子目录
+          # The archive contains a single folder with the executable.
+          $subFolder = Get-ChildItem -Path $resourcePath -Directory | Select-Object -First 1
+          if ($null -ne $subFolder) {
+            Move-Item -Path (Join-Path $subFolder.FullName "*") -Destination $resourcePath -Force
             Remove-Item -Path $subFolder.FullName -Force
-            Write-Host "Directory structure corrected."
-        } else {
-            Write-Host "Archive was already flat. No correction needed."
-        }
-        
-        Write-Host "Renaming exiftool executable..."
-        Rename-Item -Path (Join-Path $exiftoolDestPath "exiftool(-k).exe") -NewName "exiftool.exe"
+          }
 
-        Write-Host "Setup complete."
+          Write-Host "Renaming exiftool executable..."
+          $exiftool = Get-ChildItem -Path $resourcePath -Filter "exiftool*.exe" | Select-Object -First 1
+          if ($null -ne $exiftool) {
+            Rename-Item -Path $exiftool.FullName -NewName "exiftool.exe" -Force
+          }
 
-    - name: Determine Artifact Name
-      id: artifact_name
-      shell: pwsh
-      run: |
-        $TAG="${{ github.ref_name }}"
-        
-        if ($TAG -match '^v') {
-          $CLEAN_TAG = $TAG -replace '^v', ''
-        } else {
-          $CLEAN_TAG = "${{ github.sha }}".Substring(0, 7)
-        }
-        
-        $ARTIFACT_NAME="${{ env.PACKAGE_BASENAME }}-${CLEAN_TAG}-${{ env.PLATFORM }}"
-        echo "Generated Artifact Name: ${ARTIFACT_NAME}"
-        echo "artifact_name=${ARTIFACT_NAME}" >> $env:GITHUB_OUTPUT
+          Remove-Item -Path $zipFile -Force
+          Get-ChildItem -Path $resourcePath
 
-    - name: Upload Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: ${{ steps.artifact_name.outputs.artifact_name }}
-        path: dist
+      - name: Build the desktop application
+        working-directory: desktop
+        run: pnpm tauri build
+
+      - name: Determine Artifact Name
+        id: artifact_name
+        shell: pwsh
+        run: |
+          $TAG="${{ github.ref_name }}"
+
+          if ($TAG -match '^v') {
+            $CLEAN_TAG = $TAG -replace '^v', ''
+          } else {
+            $CLEAN_TAG = "${{ github.sha }}".Substring(0, 7)
+          }
+
+          $ARTIFACT_NAME="${{ env.PACKAGE_BASENAME }}-${{ env.PLATFORM }}-${CLEAN_TAG}"
+          echo "Generated Artifact Name: ${ARTIFACT_NAME}"
+          echo "artifact_name=${ARTIFACT_NAME}" >> $env:GITHUB_OUTPUT
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.artifact_name.outputs.artifact_name }}
+          path: |
+            desktop/src-tauri/target/release/bundle/nsis/*.exe
+            desktop/src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
