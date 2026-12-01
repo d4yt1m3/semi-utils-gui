@@ -1,6 +1,6 @@
 import * as React from "react";
 
-type Theme = "light" | "dark" | "system";
+export type Theme = "light" | "dark" | "system";
 
 const STORAGE_KEY = "semi-utils-pro-theme";
 
@@ -13,17 +13,17 @@ interface ThemeContextValue {
 
 const ThemeContext = React.createContext<ThemeContextValue | null>(null);
 
-function readStoredTheme(): Theme {
-  if (typeof window === "undefined") return "system";
+function readStoredTheme(fallback: Theme): Theme {
+  if (typeof window === "undefined") return fallback;
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored === "light" || stored === "dark" || stored === "system") {
       return stored;
     }
   } catch {
-    /* localStorage unavailable (private mode) — fall through to system */
+    /* localStorage unavailable (private mode) — fall through to the default */
   }
-  return "system";
+  return fallback;
 }
 
 function systemPrefersDark(): boolean {
@@ -38,21 +38,27 @@ function applyTheme(theme: Theme) {
   document.documentElement.style.colorScheme = dark ? "dark" : "light";
 }
 
+/**
+ * Provides the light / dark studio theme.
+ *
+ * The dark studio theme is the default on the first launch so that the
+ * photographs keep their colors; the choice is persisted in `localStorage`.
+ */
 export function ThemeProvider({
   children,
-  defaultTheme = "system",
+  defaultTheme = "dark",
 }: {
   children: React.ReactNode;
   defaultTheme?: Theme;
 }) {
   const [theme, setThemeState] = React.useState<Theme>(defaultTheme);
   const [resolvedTheme, setResolvedTheme] = React.useState<"light" | "dark">(
-    "light",
+    defaultTheme === "light" ? "light" : "dark",
   );
 
   // Hydrate from localStorage once on mount.
   React.useEffect(() => {
-    const stored = readStoredTheme();
+    const stored = readStoredTheme(defaultTheme);
     setThemeState(stored);
     applyTheme(stored);
     setResolvedTheme(
@@ -62,7 +68,7 @@ export function ThemeProvider({
           : "light"
         : stored,
     );
-  }, []);
+  }, [defaultTheme]);
 
   // Follow the OS preference while in "system" mode.
   React.useEffect(() => {

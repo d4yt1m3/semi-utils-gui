@@ -3,9 +3,10 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
   AppConfigResponse,
-  FileTreesResponse,
+  PhotoEntry,
   PreviewImageResponse,
   ProcessEvent,
+  RenderPreviewPayload,
   SaveConfigPayload,
   StartProcessPayload,
 } from "./types";
@@ -41,60 +42,77 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 /* Commands                                                            */
 /* ------------------------------------------------------------------ */
 
+/** Reads the persisted configuration of the application. */
 export const getConfig = () => call<AppConfigResponse>("get_config");
 
+/** Persists the configuration (and the selected template) to `config.ini`. */
 export const saveConfig = (payload: SaveConfigPayload) =>
   call<void>("save_config", { payload });
 
+/** Lists the names of every available template. */
 export const listTemplates = () => call<string[]>("list_templates");
 
+/** Returns the raw JSON content of a template. */
 export const getTemplate = (templateName: string) =>
   call<string>("get_template", { template_name: templateName });
 
+/** Creates a new template (fails when it already exists). */
 export const createTemplate = (templateName: string, content: string) =>
   call<void>("create_template", { template_name: templateName, content });
 
+/** Deletes a template (the last remaining template can not be deleted). */
 export const deleteTemplate = (templateName: string) =>
   call<void>("delete_template", { template_name: templateName });
 
-export const scanFileTrees = (
-  inputFolder: string,
-  outputFolder: string,
-  suffixes: string,
-) => {
-  const suffixList = suffixes
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return call<FileTreesResponse>("scan_file_trees", {
-    input_folder: inputFolder,
-    output_folder: outputFolder,
-    suffixes: suffixList.length > 0 ? suffixList : null,
-  });
-};
-
+/** Opens the native folder picker and returns the selected folder. */
 export const pickFolder = (defaultPath?: string) =>
-  call<string | null>("pick_folder", { default_path: defaultPath || null });
+  call<string | null>("pick_folder", { default_path: defaultPath ?? "" });
 
+/** Opens the native file picker and returns the selected files. */
+export const pickFiles = (defaultPath?: string) =>
+  call<string[]>("pick_files", { default_path: defaultPath ?? "" });
+
+/**
+ * Expands dropped / picked paths into a flat list of photos.
+ *
+ * Folders are walked recursively, files are filtered by their suffix.
+ */
+export const expandImportPaths = (paths: string[], suffixes: string[]) =>
+  call<PhotoEntry[]>("expand_import_paths", { paths, suffixes });
+
+/** Reveals a file or a folder in the file manager of the operating system. */
 export const revealInFileManager = (path: string) =>
   call<void>("reveal_in_file_manager", { path });
 
+/** Resolves the path of an image that the webview is able to display. */
 export const previewImage = (path: string) =>
   call<PreviewImageResponse>("preview_image", { path });
 
+/** Renders the live watermarked preview of a photo. */
+export const renderWatermarkPreview = (payload: RenderPreviewPayload) =>
+  call<PreviewImageResponse>("render_watermark_preview", { payload });
+
+/** Returns the EXIF data of an image. */
 export const getImageExif = (path: string) =>
   call<Record<string, string>>("get_image_exif", { path });
 
+/** Returns a small thumbnail of an image for the filmstrip. */
+export const getThumbnail = (path: string) =>
+  call<PreviewImageResponse>("get_thumbnail", { path });
+
+/** Starts a batch export and returns its identifier. */
 export const startProcess = (payload: StartProcessPayload) =>
   call<string>("start_process", { payload });
 
+/** Cancels a running batch export. */
 export const cancelProcess = (batchId: string) =>
-  call<void>("cancel_process", { batch_id: batchId || null });
+  call<void>("cancel_process", { batch_id: batchId });
 
 /* ------------------------------------------------------------------ */
 /* Events                                                              */
 /* ------------------------------------------------------------------ */
 
+/** Subscribes to the progress events emitted by the Python worker. */
 export const onProcessEvent = (
   handler: (event: ProcessEvent) => void,
 ): Promise<UnlistenFn> => {
@@ -112,6 +130,7 @@ export const onProcessEvent = (
 
 /**
  * Converts an absolute filesystem path into a URL the webview can load.
+ *
  * Outside Tauri this returns an empty string, which renders as a broken
  * image; callers guard with {@link isTauriRuntime} first.
  */
@@ -121,4 +140,12 @@ export function toAssetUrl(path: string, cacheBust?: number): string {
   const url = convertFileSrc(path);
   if (!cacheBust) return url;
   return `${url}?t=${cacheBust}`;
+}
+
+/**
+ * Same as {@link toAssetUrl} but for paths that live outside of the asset
+ * protocol scope — the Tauri backend converts them first.
+ */
+export function toDisplayUrl(response: PreviewImageResponse): string {
+  return toAssetUrl(response.resolved_path, response.is_converted ? Date.now() : undefined);
 }

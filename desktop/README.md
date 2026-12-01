@@ -4,6 +4,10 @@ React 19 + Vite + TypeScript + Tailwind CSS v4 + shadcn/ui desktop frontend for
 Semi-Utils Pro. It talks to the Rust backend in `desktop/src-tauri` over the
 Tauri IPC bridge.
 
+The UI is a **photo watermark studio workbench** in the spirit of Lightroom /
+Pixelmator Pro: a live preview canvas in the center, a filmstrip of the
+imported photos at the bottom and an inspector panel on the right.
+
 ## Development
 
 ```sh
@@ -16,59 +20,102 @@ pnpm preview  # serve the production build
 `pnpm-workspace.yaml` only carries pnpm settings (`allowBuilds` for esbuild);
 it is required by pnpm v12 to run esbuild's postinstall script.
 
+## Workbench layout
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Top toolbar (48px) — import · active photo · compare · export CTA    │
+├───────────────────────────────────────────────┬──────────────────────┤
+│                                               │  Inspector (340px)   │
+│  Live watermark preview canvas                │  ┌ 样式 │ 导出 ┐     │
+│  · 正在渲染预览... indicator                  │  template gallery    │
+│  · 原图 / 水印效果 badge                      │  quick tweaks        │
+│  · floating EXIF pill                        │  template source     │
+│  · export progress banner                    │  output settings     │
+├───────────────────────────────────────────────┤                      │
+│  Filmstrip (128px) — thumbnails · selection   │                      │
+└───────────────────────────────────────────────┴──────────────────────┘
+```
+
+* **Dark studio** is the default theme on the first launch (photos keep their
+  colors); the choice is persisted in `localStorage` and can be toggled in the
+  header.
+* There is **no "edit / save" mode** — every parameter change is applied
+  immediately and persisted automatically (debounced, 350 ms) with a subtle
+  `已自动保存` / `保存中...` indicator.
+* Hold `Space` (or hold the **按住对比原图** button) to compare the original
+  photo with the rendered watermark. `←` / `→` step through the filmstrip.
+* Photos, folders and files can be dropped anywhere on the window — the native
+  drag & drop overlay appears while dragging.
+
 ## Architecture
 
 ```
 src/
-  App.tsx                     three-column workspace shell
+  App.tsx                     studio shell, shortcuts, drag & drop, export
   main.tsx                    React root + ThemeProvider + TooltipProvider
-  index.css                   Tailwind v4 theme + shadcn design tokens
+  index.css                   Tailwind v4 studio theme (zinc surfaces, sky accent)
   components/
-    layout/header-bar.tsx     app identity, version badge, output folder, theme toggle
-    panels/config-panel.tsx   folders, override switch, quality, template management
-    panels/file-tree-panel.tsx search + recursive input/output trees
-    panels/preview-panel.tsx  image preview + EXIF strip
-    panels/process-panel.tsx  batch progress, stats, cancel / open output
-    file-tree.tsx             recursive tree with tri-state selection
+    layout/top-toolbar.tsx    identity, import, active photo, compare, export CTA
+    stage/preview-canvas.tsx  live preview, badges, EXIF pill, empty state
+    stage/filmstrip.tsx       lazy thumbnails, selection, search, hover actions
+    stage/export-banner.tsx   batch progress banner with the 4 counters
+    stage/drop-overlay.tsx    full-window drag & drop overlay
+    inspector/inspector-panel.tsx   segmented 样式 / 导出 tabs
+    inspector/template-gallery.tsx  visual template cards (2 columns)
+    inspector/style-tweaks.tsx     圆角 / 阴影 / 背景模糊 / 自定义文案
+    inspector/export-settings.tsx   输出目录 / 质量 / 子采样 / 覆盖
     template-editor.tsx       CodeMirror 6 JSON editor
+    template-source-dialog.tsx spacious template source drawer
+    dialogs.tsx               prompt + confirmation dialogs
     theme-provider.tsx        light / dark / system theme persisted in localStorage
     ui/                       shadcn/ui primitives (Radix based)
   hooks/
-    use-config.ts             config draft, dirty tracking, templates
-    use-file-trees.ts         scanning + tree filtering helpers
-    use-preview.ts            preview + EXIF loading
-    use-process.ts            process lifecycle & `process:event` stream
+    use-config.ts             config + debounced auto-save + template CRUD
+    use-library.ts            imported photos, selection, search, export marks
+    use-photo-preview.ts      debounced, race-safe live watermark preview
+    use-process.ts            batch export lifecycle & `process:event` stream
   lib/
     types.ts                  Rust payload types (snake_case, 1:1 with the backend)
     tauri.ts                  guarded IPC wrappers
+    templates.ts              bundled template preview mapping
+    exif.ts                   EXIF summarisation for the floating pill
     utils.ts                  `cn` helper
+public/previews/              rendered previews of the seven bundled templates
 ```
 
 ## Tauri IPC contract
 
 All backend calls live in `src/lib/tauri.ts` and mirror the Rust commands
-exactly:
+exactly. The Rust commands use `#[tauri::command(rename_all = "snake_case")]`,
+so **the arguments are snake_case as well**:
 
-| Command | Arguments |
-| --- | --- |
-| `get_config` | — |
-| `save_config` | `{ payload }` |
-| `list_templates` | — |
-| `get_template` | `{ templateName }` |
-| `create_template` | `{ templateName, content }` |
-| `delete_template` | `{ templateName }` |
-| `scan_file_trees` | `{ inputFolder, outputFolder, suffixes }` |
-| `pick_folder` | `{ defaultPath }` |
-| `reveal_in_file_manager` | `{ path }` |
-| `preview_image` | `{ path }` |
-| `get_image_exif` | `{ path }` |
-| `start_process` | `{ payload }` |
-| `cancel_process` | `{ batchId }` |
-| `process:event` | event listener |
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `get_config` | — | `AppConfigResponse` |
+| `save_config` | `{ payload }` | — |
+| `list_templates` | — | `string[]` |
+| `get_template` | `{ template_name }` | `string` |
+| `create_template` | `{ template_name, content }` | — |
+| `delete_template` | `{ template_name }` | — |
+| `pick_folder` | `{ default_path }` | `string \| null` |
+| `pick_files` | `{ default_path }` | `string[]` |
+| `expand_import_paths` | `{ paths, suffixes }` | `PhotoEntry[]` |
+| `reveal_in_file_manager` | `{ path }` | — |
+| `preview_image` | `{ path }` | `{ resolved_path, is_converted }` |
+| `render_watermark_preview` | `{ payload }` | `{ resolved_path, is_converted }` |
+| `get_thumbnail` | `{ path }` | `{ resolved_path, is_converted }` |
+| `get_image_exif` | `{ path }` | `Record<string, string>` |
+| `start_process` | `{ payload }` | `string` (batch id) |
+| `cancel_process` | `{ batch_id }` | — |
+| `process:event` | event listener | — |
 
-Tauri v2 maps camelCase JavaScript argument names onto the snake_case Rust
-arguments, which is why `templateName` becomes `template_name` on the Rust
-side.
+`save_config` accepts
+`{ input_folder, output_folder, override_existed, quality, subsampling?, template_name, template }`,
+`render_watermark_preview` accepts
+`{ path, template_name?, template_content?, style_overrides?, max_size? }` and
+`start_process` accepts
+`{ files, input_folder, output_folder, template_name, override_existed, quality, subsampling, style_overrides? }`.
 
 ## Browser fallback
 

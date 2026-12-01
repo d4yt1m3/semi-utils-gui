@@ -16,6 +16,7 @@ export interface ConfigDraft {
   output_folder: string;
   override_existed: boolean;
   quality: number;
+  subsampling: number;
   template_name: string;
   template: string;
 }
@@ -24,10 +25,16 @@ const EMPTY_DRAFT: ConfigDraft = {
   input_folder: "",
   output_folder: "",
   override_existed: false,
-  quality: 80,
+  quality: 90,
+  subsampling: 2,
   template_name: "",
   template: "",
 };
+
+/** Auto-save debounce, in milliseconds. */
+export const AUTO_SAVE_DELAY = 350;
+
+export type AutoSaveStatus = "idle" | "saving" | "saved" | "error";
 
 /** Minimal, valid watermark template used when creating a brand new template. */
 export function createEmptyTemplateContent(): string {
@@ -52,31 +59,39 @@ function toDraft(config: AppConfigResponse): ConfigDraft {
     output_folder: config.output_folder,
     override_existed: config.override_existed,
     quality: config.quality,
+    subsampling: config.subsampling,
     template_name: config.template_name,
     template: config.template,
   };
 }
 
+/**
+ * Holds the application configuration.
+ *
+ * There is no "edit / save" mode any more: every change is applied
+ * immediately and persisted automatically after {@link AUTO_SAVE_DELAY}.
+ */
 export function useConfig() {
   const [config, setConfig] = React.useState<AppConfigResponse | null>(null);
-  const [baseline, setBaseline] = React.useState<ConfigDraft>(EMPTY_DRAFT);
   const [draft, setDraft] = React.useState<ConfigDraft>(EMPTY_DRAFT);
   const [templates, setTemplates] = React.useState<string[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [saving, setSaving] = React.useState(false);
+  const [status, setStatus] = React.useState<AutoSaveStatus>("idle");
   const [error, setError] = React.useState<string | null>(null);
 
-  const dirty = React.useMemo(
-    () => JSON.stringify(draft) !== JSON.stringify(baseline),
-    [draft, baseline],
-  );
+  // Monotonically increasing counter of user edits — used to detect whether
+  // the configuration changed again while a save was in flight.
+  const versionRef = React.useRef(0);
+  const dirtyRef = React.useRef(false);
+  const readyRef = React.useRef(false);
+  const savedTimerRef = React.useRef<number | null>(null);
 
   const refreshTemplates = React.useCallback(async () => {
     try {
       const names = await listTemplates();
       setTemplates(Array.isArray(names) ? names : []);
       return names;
-    } catch (e) {
+    } catch {
       // Outside the desktop runtime the backend simply is not there.
       setTemplates([]);
       return [] as string[];
@@ -88,9 +103,7 @@ export function useConfig() {
     try {
       const cfg = await getConfig();
       setConfig(cfg);
-      const next = toDraft(cfg);
-      setDraft(next);
-      setBaseline(next);
+      setDraft(toDraft(cfg));
       setError(null);
       await refreshTemplates();
     } catch (e) {
@@ -98,6 +111,7 @@ export function useConfig() {
       setTemplates([]);
     } finally {
       setLoading(false);
+      readyRef.current = true;
     }
   }, [refreshTemplates]);
 
@@ -106,62 +120,73 @@ export function useConfig() {
   }, [load]);
 
   const patch = React.useCallback((partial: Partial<ConfigDraft>) => {
+    versionRef.current += 1;
+    dirtyRef.current = true;
     setDraft((prev) => ({ ...prev, ...partial }));
   }, []);
 
-  const reset = React.useCallback(() => {
-    setDraft(baseline);
-    toast.info("已放弃未保存的修改");
-  }, [baseline]);
+  /* ---------------------------------------------------------------- */
+  /* Auto save                                                         */
+  /* ---------------------------------------------------------------- */
 
-  const save = React.useCallback(async () => {
-    setSaving(true);
-    try {
-      await saveConfigCommand({
-        input_folder: draft.input_folder,
-        output_folder: draft.output_folder,
-        override_existed: draft.override_existed,
-        quality: draft.quality,
-        template_name: draft.template_name,
-        template: draft.template,
-      });
-      setBaseline(draft);
-      setConfig((prev) =>
-        prev
-          ? {
-              ...prev,
-              input_folder: draft.input_folder,
-              output_folder: draft.output_folder,
-              override_existed: draft.override_existed,
-              quality: draft.quality,
-              template_name: draft.template_name,
-              template: draft.template,
-            }
-          : prev,
-      );
-      toast.success("配置已保存");
-      return true;
-    } catch (e) {
-      toast.error("保存配置失败", {
-        description: e instanceof Error ? e.message : String(e),
-      });
-      return false;
-    } finally {
-      setSaving(false);
-    }
+  React.useEffect(() => {
+    if (!readyRef.current || !dirtyRef.current) return;
+
+    const version = versionRef.current;
+    const timer = window.setTimeout(async () => {
+      setStatus("saving");
+      try {
+        await saveConfigCommand({
+          input_folder: draft.input_folder,
+          output_folder: draft.output_folder,
+          override_existed: draft.override_existed,
+          quality: draft.quality,
+          subsampling: draft.subsampling,
+          template_name: draft.template_name,
+          template: draft.template,
+        });
+        if (versionRef.current === version) {
+          dirtyRef.current = false;
+          setStatus("saved");
+          if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+          savedTimerRef.current = window.setTimeout(() => {
+            setStatus((prev) => (prev === "saved" ? "idle" : prev));
+          }, 2400);
+        }
+      } catch (e) {
+        setStatus("error");
+        toast.error("自动保存失败", {
+          description: e instanceof Error ? e.message : String(e),
+        });
+      }
+    }, AUTO_SAVE_DELAY);
+
+    return () => window.clearTimeout(timer);
   }, [draft]);
+
+  React.useEffect(
+    () => () => {
+      if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current);
+    },
+    [],
+  );
+
+  /* ---------------------------------------------------------------- */
+  /* Templates                                                         */
+  /* ---------------------------------------------------------------- */
 
   const selectTemplate = React.useCallback(
     async (name: string) => {
-      if (!name) return;
+      if (!name) return false;
       try {
         const content = await getTemplate(name);
         patch({ template_name: name, template: content });
-        toast.success(`已载入模板「${name}」`);
+        return true;
       } catch (e) {
         toast.error("载入模板失败", {
           description: e instanceof Error ? e.message : String(e),
         });
+        return false;
       }
     },
     [patch],
@@ -225,7 +250,7 @@ export function useConfig() {
         await deleteTemplateCommand(name);
         const next = await refreshTemplates();
         if (draft.template_name === name) {
-          const fallback = next.find((t) => t !== name) ?? "";
+          const fallback = next.find((item) => item !== name) ?? "";
           if (fallback) {
             try {
               const content = await getTemplate(fallback);
@@ -249,22 +274,28 @@ export function useConfig() {
     [draft.template_name, refreshTemplates, patch],
   );
 
+  /** Applies the content of the template editor to the current template. */
+  const applyTemplateContent = React.useCallback(
+    (content: string) => {
+      patch({ template: content });
+    },
+    [patch],
+  );
+
   return {
     config,
     draft,
     templates,
     loading,
-    saving,
+    status,
     error,
-    dirty,
     patch,
-    reset,
-    save,
     load,
     selectTemplate,
     newTemplate,
     saveAsTemplate,
     removeTemplate,
+    applyTemplateContent,
     refreshTemplates,
   };
 }

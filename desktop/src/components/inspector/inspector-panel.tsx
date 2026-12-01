@@ -1,0 +1,206 @@
+import * as React from "react";
+import { Code2, FilePlus2, Save } from "lucide-react";
+
+import { ExportSettings } from "@/components/inspector/export-settings";
+import { StyleTweaks } from "@/components/inspector/style-tweaks";
+import { TemplateGallery } from "@/components/inspector/template-gallery";
+import { PromptDialog } from "@/components/dialogs";
+import { TemplateSourceDialog } from "@/components/template-source-dialog";
+import { Button } from "@/components/ui/button";
+import type { StyleOverrides } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+export type InspectorTab = "style" | "export";
+
+export interface InspectorPanelProps {
+  templates: string[];
+  activeTemplate: string;
+  onSelectTemplate: (name: string) => void;
+  onDeleteTemplate: (name: string) => void;
+
+  overrides: StyleOverrides;
+  onOverridesChange: (partial: StyleOverrides) => void;
+  onOverridesReset: () => void;
+
+  templateContent: string;
+  onApplyTemplateContent: (content: string) => void;
+  onNewTemplate: (name: string) => Promise<boolean>;
+  onSaveAsTemplate: (name: string) => Promise<boolean>;
+
+  outputFolder: string;
+  quality: number;
+  subsampling: number;
+  overrideExisted: boolean;
+  onOutputFolderChange: (folder: string) => void;
+  onQualityChange: (quality: number) => void;
+  onSubsamplingChange: (subsampling: number) => void;
+  onOverrideChange: (value: boolean) => void;
+  onPickFolder: () => void;
+  onRevealFolder: () => void;
+}
+
+export function InspectorPanel({
+  templates,
+  activeTemplate,
+  onSelectTemplate,
+  onDeleteTemplate,
+  overrides,
+  onOverridesChange,
+  onOverridesReset,
+  templateContent,
+  onApplyTemplateContent,
+  onNewTemplate,
+  onSaveAsTemplate,
+  outputFolder,
+  quality,
+  subsampling,
+  overrideExisted,
+  onOutputFolderChange,
+  onQualityChange,
+  onSubsamplingChange,
+  onOverrideChange,
+  onPickFolder,
+  onRevealFolder,
+}: InspectorPanelProps) {
+  const [tab, setTab] = React.useState<InspectorTab>("style");
+  const [sourceOpen, setSourceOpen] = React.useState(false);
+  const [promptMode, setPromptMode] = React.useState<"new" | "saveAs" | null>(
+    null,
+  );
+  const [promptValue, setPromptValue] = React.useState("");
+
+  const openPrompt = (mode: "new" | "saveAs") => {
+    setPromptMode(mode);
+    setPromptValue(mode === "new" ? "" : `${activeTemplate} 副本`);
+  };
+
+  return (
+    <aside className="flex w-[340px] shrink-0 flex-col border-l border-studio-hairline bg-studio-panel">
+      {/* Segmented tabs */}
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-studio-hairline px-2">
+        {(
+          [
+            { id: "style", label: "样式" },
+            { id: "export", label: "导出" },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            className={cn(
+              "h-8 flex-1 rounded-md text-xs font-medium transition-colors",
+              tab === item.id
+                ? "bg-accent text-accent-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 py-3">
+        {tab === "style" ? (
+          <div className="space-y-5">
+            <section className="space-y-2">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                视觉模板
+              </h3>
+              <TemplateGallery
+                templates={templates}
+                activeTemplate={activeTemplate}
+                onSelect={onSelectTemplate}
+                onDelete={onDeleteTemplate}
+              />
+            </section>
+
+            <section className="border-t border-studio-hairline pt-4">
+              <StyleTweaks
+                overrides={overrides}
+                onChange={onOverridesChange}
+                onReset={onOverridesReset}
+              />
+            </section>
+
+            <section className="space-y-2 border-t border-studio-hairline pt-4">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                模板源码
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1.5 text-[11px]"
+                  onClick={() => setSourceOpen(true)}
+                >
+                  <Code2 className="size-3.5" />
+                  编辑模板源码 (JSON)
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1.5 text-[11px]"
+                  onClick={() => openPrompt("new")}
+                >
+                  <FilePlus2 className="size-3.5" />
+                  新建
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1.5 text-[11px]"
+                  onClick={() => openPrompt("saveAs")}
+                >
+                  <Save className="size-3.5" />
+                  另存为
+                </Button>
+              </div>
+            </section>
+          </div>
+        ) : (
+          <ExportSettings
+            outputFolder={outputFolder}
+            quality={quality}
+            subsampling={subsampling}
+            overrideExisted={overrideExisted}
+            onOutputFolderChange={onOutputFolderChange}
+            onQualityChange={onQualityChange}
+            onSubsamplingChange={onSubsamplingChange}
+            onOverrideChange={onOverrideChange}
+            onPickFolder={onPickFolder}
+            onRevealFolder={onRevealFolder}
+          />
+        )}
+      </div>
+
+      <TemplateSourceDialog
+        open={sourceOpen}
+        templateName={activeTemplate}
+        content={templateContent}
+        onOpenChange={setSourceOpen}
+        onApply={onApplyTemplateContent}
+      />
+
+      <PromptDialog
+        open={promptMode !== null}
+        title={promptMode === "new" ? "新建模板" : "另存为模板"}
+        description={
+          promptMode === "new"
+            ? "输入新模板的名称，将基于当前内容创建。"
+            : "输入新的模板名称，将当前内容保存为该模板。"
+        }
+        placeholder="模板名称"
+        initialValue={promptValue}
+        confirmLabel={promptMode === "new" ? "创建" : "保存"}
+        onOpenChange={(open) => {
+          if (!open) setPromptMode(null);
+        }}
+        onConfirm={async (value) => {
+          if (promptMode === "new") return onNewTemplate(value);
+          return onSaveAsTemplate(value);
+        }}
+      />
+    </aside>
+  );
+}
