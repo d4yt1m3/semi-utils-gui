@@ -106,7 +106,7 @@ export function Filmstrip({
   const selectedCount = selected.size;
 
   return (
-    <section className="flex h-32 shrink-0 flex-col border-t border-studio-hairline bg-studio-panel">
+    <section className="flex h-36 shrink-0 flex-col border-t border-studio-hairline bg-studio-panel">
       {/* Compact toolbar */}
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-studio-hairline px-3">
         <span className="shrink-0 text-[11px] text-muted-foreground">
@@ -210,7 +210,7 @@ function FilmstripCard({
     <div
       ref={holder}
       className={cn(
-        "group relative h-full aspect-[4/3] w-auto shrink-0 cursor-pointer overflow-hidden rounded-md border bg-studio-raised transition-all",
+        "group flex h-full w-28 shrink-0 cursor-pointer flex-col overflow-hidden rounded-md border bg-studio-raised transition-all",
         active
           ? "border-primary/70 ring-2 ring-primary shadow-lg shadow-primary/10"
           : "border-studio-hairline hover:border-muted-foreground/40",
@@ -218,85 +218,93 @@ function FilmstripCard({
       onClick={onActivate}
       title={photo.name}
     >
-      {src ? (
-        <img
-          src={src}
-          alt={photo.name}
-          draggable={false}
-          className="size-full object-cover"
-        />
-      ) : (
-        <div className="studio-checkerboard flex size-full items-center justify-center">
-          {failed ? (
-            <ImageOff className="size-4 text-muted-foreground/70" />
-          ) : (
-            <Loader2 className="size-4 animate-spin text-muted-foreground/50" />
-          )}
-        </div>
-      )}
+      {/* Thumbnail image area */}
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-studio-canvas">
+        {src ? (
+          <img
+            src={src}
+            alt={photo.name}
+            draggable={false}
+            className="size-full object-cover"
+          />
+        ) : (
+          <div className="studio-checkerboard flex size-full items-center justify-center">
+            {failed ? (
+              <ImageOff className="size-4 text-muted-foreground/70" />
+            ) : (
+              <Loader2 className="size-4 animate-spin text-muted-foreground/50" />
+            )}
+          </div>
+        )}
 
-      {/* Selection checkbox */}
+        {/* Selection checkbox */}
+        <div
+          className="absolute top-1 left-1"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <Checkbox
+            checked={checked}
+            onCheckedChange={onToggleSelect}
+            aria-label={`选择 ${photo.name}`}
+            className="size-3.5 border-white/50 bg-black/40 shadow-sm backdrop-blur data-[state=checked]:border-primary data-[state=checked]:bg-primary"
+          />
+        </div>
+
+        {/* Exported badge */}
+        {exported ? (
+          <div className="absolute top-1 right-1">
+            <span className="flex size-4 items-center justify-center rounded-full bg-success text-success-foreground shadow">
+              <Check className="size-2.5" strokeWidth={3} />
+            </span>
+          </div>
+        ) : null}
+
+        {/* Hover actions */}
+        <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-1.5 opacity-0 transition-opacity group-hover:opacity-100">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-sm"
+                variant="secondary"
+                className="size-6 border-0 bg-white/90 text-black shadow hover:bg-white"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onReveal();
+                }}
+              >
+                <FolderOpen className="size-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>在文件管理器中显示</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-sm"
+                variant="secondary"
+                className="size-6 border-0 bg-white/90 text-black shadow hover:bg-white"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onRemove();
+                }}
+              >
+                <Trash2 className="size-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>移除</TooltipContent>
+          </Tooltip>
+        </div>
+      </div>
+
+      {/* File name below thumbnail */}
       <div
-        className="absolute top-1 left-1"
-        onClick={(event) => event.stopPropagation()}
+        className={cn(
+          "shrink-0 truncate border-t border-studio-hairline/60 px-1.5 py-1 text-center text-[10px] leading-tight",
+          active ? "font-medium text-foreground" : "text-muted-foreground",
+        )}
       >
-        <Checkbox
-          checked={checked}
-          onCheckedChange={onToggleSelect}
-          aria-label={`选择 ${photo.name}`}
-          className="size-3.5 border-white/50 bg-black/40 shadow-sm backdrop-blur data-[state=checked]:border-primary data-[state=checked]:bg-primary"
-        />
-      </div>
-
-      {/* Exported badge */}
-      {exported ? (
-        <div className="absolute top-1 right-1">
-          <span className="flex size-4 items-center justify-center rounded-full bg-success text-success-foreground shadow">
-            <Check className="size-2.5" strokeWidth={3} />
-          </span>
-        </div>
-      ) : null}
-
-      {/* Hover actions */}
-      <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-gradient-to-t from-black/80 to-transparent p-1 opacity-0 transition-opacity group-hover:opacity-100">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon-sm"
-              variant="secondary"
-              className="size-6 border-0 bg-white/90 text-black shadow hover:bg-white"
-              onClick={(event) => {
-                event.stopPropagation();
-                onReveal();
-              }}
-            >
-              <FolderOpen className="size-3" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>在文件管理器中显示</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon-sm"
-              variant="secondary"
-              className="size-6 border-0 bg-white/90 text-black shadow hover:bg-white"
-              onClick={(event) => {
-                event.stopPropagation();
-                onRemove();
-              }}
-            >
-              <Trash2 className="size-3" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>移除</TooltipContent>
-        </Tooltip>
-      </div>
-
-      {/* File name */}
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/85 to-transparent px-1.5 pt-4 pb-1 text-[10px] text-white/90 opacity-0 transition-opacity group-hover:opacity-100">
         {photo.name}
-      </span>
+      </div>
     </div>
   );
 }
