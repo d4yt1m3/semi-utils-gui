@@ -10,6 +10,7 @@ export const BUILTIN_TEMPLATE_PREVIEWS: Record<string, string> = {
   "标准水印": "/previews/standard1.jpeg",
   "标准水印2": "/previews/standard2.jpeg",
   "尼康专用背景模糊": "/previews/nikon_blur.jpeg",
+  "索尼专用背景模糊": "/previews/sony_blur.jpeg",
   "背景模糊": "/previews/blur.jpeg",
   "右下角参数": "/previews/normal1.jpeg",
   "文件夹名+右下角参数": "/previews/normal2.jpeg",
