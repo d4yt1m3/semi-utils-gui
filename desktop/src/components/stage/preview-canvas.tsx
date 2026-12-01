@@ -1,7 +1,6 @@
 import { Camera, FolderPlus, ImagePlus, Loader2, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import type { ExifSummary } from "@/lib/exif";
 import { cn } from "@/lib/utils";
 
 export interface PreviewCanvasProps {
@@ -11,22 +10,9 @@ export interface PreviewCanvasProps {
   comparing: boolean;
   zoomActual: boolean;
   error: string | null;
-  exif: ExifSummary;
   hasPhoto: boolean;
   onImportFiles: () => void;
   onImportFolder: () => void;
-}
-
-function ExifItem({ label, value }: { label: string; value: string }) {
-  if (!value) return null;
-  return (
-    <span className="flex items-baseline gap-1 whitespace-nowrap">
-      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-        {label}
-      </span>
-      <span className="text-[11px] font-medium text-foreground/90">{value}</span>
-    </span>
-  );
 }
 
 export function PreviewCanvas({
@@ -36,7 +22,6 @@ export function PreviewCanvas({
   comparing,
   zoomActual,
   error,
-  exif,
   hasPhoto,
   onImportFiles,
   onImportFolder,
@@ -100,21 +85,6 @@ export function PreviewCanvas({
                 <TriangleAlert className="size-3.5" />
                 {error}
               </span>
-            </div>
-          ) : null}
-
-          {/* Bottom — the floating EXIF pill */}
-          {exif.camera || exif.focalLength || exif.capturedAt ? (
-            <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-4">
-              <div className="glass-panel flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-studio-hairline px-4 py-1.5 shadow-xl shadow-black/20">
-                <ExifItem label="相机" value={exif.camera} />
-                <ExifItem label="镜头" value={exif.lens} />
-                <ExifItem label="焦距" value={exif.focalLength} />
-                <ExifItem label="光圈" value={exif.aperture} />
-                <ExifItem label="快门" value={exif.shutter} />
-                <ExifItem label="感光度" value={exif.iso} />
-                <ExifItem label="拍摄" value={exif.capturedAt} />
-              </div>
             </div>
           ) : null}
         </>

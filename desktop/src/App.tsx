@@ -276,7 +276,6 @@ export default function App() {
               comparing={comparing}
               zoomActual={zoomActual}
               error={preview.error}
-              exif={preview.exif}
               hasPhoto={Boolean(activePhoto)}
               onImportFiles={() => void library.importFiles()}
               onImportFolder={() => void library.importFolder()}
@@ -354,6 +353,9 @@ export default function App() {
           }
           onPickFolder={() => void handlePickOutputFolder()}
           onRevealFolder={() => void handleRevealOutput()}
+          activePhoto={activePhoto}
+          exif={preview.exif}
+          onRevealPhoto={(path) => void revealInFileManager(path)}
         />
       </div>
 

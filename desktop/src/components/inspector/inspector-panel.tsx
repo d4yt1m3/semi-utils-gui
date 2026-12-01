@@ -2,15 +2,17 @@ import * as React from "react";
 import { Code2, FilePlus2, Save } from "lucide-react";
 
 import { ExportSettings } from "@/components/inspector/export-settings";
+import { PhotoInfo } from "@/components/inspector/photo-info";
 import { StyleTweaks } from "@/components/inspector/style-tweaks";
 import { TemplateGallery } from "@/components/inspector/template-gallery";
 import { PromptDialog } from "@/components/dialogs";
 import { TemplateSourceDialog } from "@/components/template-source-dialog";
 import { Button } from "@/components/ui/button";
-import type { StyleOverrides } from "@/lib/types";
+import type { ExifSummary } from "@/lib/exif";
+import type { PhotoEntry, StyleOverrides } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export type InspectorTab = "style" | "export";
+export type InspectorTab = "style" | "export" | "info";
 
 export interface InspectorPanelProps {
   templates: string[];
@@ -37,6 +39,10 @@ export interface InspectorPanelProps {
   onOverrideChange: (value: boolean) => void;
   onPickFolder: () => void;
   onRevealFolder: () => void;
+
+  activePhoto: PhotoEntry | null;
+  exif: ExifSummary;
+  onRevealPhoto: (path: string) => void;
 }
 
 export function InspectorPanel({
@@ -61,6 +67,9 @@ export function InspectorPanel({
   onOverrideChange,
   onPickFolder,
   onRevealFolder,
+  activePhoto,
+  exif,
+  onRevealPhoto,
 }: InspectorPanelProps) {
   const [tab, setTab] = React.useState<InspectorTab>("style");
   const [sourceOpen, setSourceOpen] = React.useState(false);
@@ -82,6 +91,7 @@ export function InspectorPanel({
           [
             { id: "style", label: "样式" },
             { id: "export", label: "导出" },
+            { id: "info", label: "信息" },
           ] as const
         ).map((item) => (
           <button
@@ -158,7 +168,7 @@ export function InspectorPanel({
               </div>
             </section>
           </div>
-        ) : (
+        ) : tab === "export" ? (
           <ExportSettings
             outputFolder={outputFolder}
             quality={quality}
@@ -170,6 +180,12 @@ export function InspectorPanel({
             onOverrideChange={onOverrideChange}
             onPickFolder={onPickFolder}
             onRevealFolder={onRevealFolder}
+          />
+        ) : (
+          <PhotoInfo
+            photo={activePhoto}
+            exif={exif}
+            onRevealPhoto={onRevealPhoto}
           />
         )}
       </div>
