@@ -49,27 +49,32 @@ export const saveConfig = (payload: SaveConfigPayload) =>
 export const listTemplates = () => call<string[]>("list_templates");
 
 export const getTemplate = (templateName: string) =>
-  call<string>("get_template", { templateName });
+  call<string>("get_template", { template_name: templateName });
 
 export const createTemplate = (templateName: string, content: string) =>
-  call<void>("create_template", { templateName, content });
+  call<void>("create_template", { template_name: templateName, content });
 
 export const deleteTemplate = (templateName: string) =>
-  call<void>("delete_template", { templateName });
+  call<void>("delete_template", { template_name: templateName });
 
 export const scanFileTrees = (
   inputFolder: string,
   outputFolder: string,
   suffixes: string,
-) =>
-  call<FileTreesResponse>("scan_file_trees", {
-    inputFolder,
-    outputFolder,
-    suffixes,
+) => {
+  const suffixList = suffixes
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return call<FileTreesResponse>("scan_file_trees", {
+    input_folder: inputFolder,
+    output_folder: outputFolder,
+    suffixes: suffixList.length > 0 ? suffixList : null,
   });
+};
 
 export const pickFolder = (defaultPath?: string) =>
-  call<string | null>("pick_folder", { defaultPath: defaultPath ?? "" });
+  call<string | null>("pick_folder", { default_path: defaultPath || null });
 
 export const revealInFileManager = (path: string) =>
   call<void>("reveal_in_file_manager", { path });
@@ -84,7 +89,7 @@ export const startProcess = (payload: StartProcessPayload) =>
   call<string>("start_process", { payload });
 
 export const cancelProcess = (batchId: string) =>
-  call<void>("cancel_process", { batchId });
+  call<void>("cancel_process", { batch_id: batchId || null });
 
 /* ------------------------------------------------------------------ */
 /* Events                                                              */

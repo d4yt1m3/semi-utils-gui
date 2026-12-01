@@ -239,7 +239,10 @@ pub async fn get_image_exif(
         )
         .await?;
 
-    Ok(response)
+    Ok(response
+        .get("exif")
+        .cloned()
+        .unwrap_or(response))
 }
 
 /// Starts a batch and returns its identifier.
@@ -257,10 +260,10 @@ pub async fn start_process(
     let output_folder = paths::resolve_folder(&app, &payload.output_folder);
 
     worker
-        .send(
+        .send_with_id(
+            &batch_id,
             "process_batch",
             serde_json::json!({
-                "batch_id": batch_id,
                 "files": payload.files,
                 "input_folder": input_folder.to_string_lossy(),
                 "output_folder": output_folder.to_string_lossy(),
@@ -285,7 +288,7 @@ pub fn cancel_process(
         .send(
             "cancel",
             serde_json::json!({
-                "batch_id": batch_id,
+                "target_id": batch_id,
             }),
         )
         .map(|_| ())

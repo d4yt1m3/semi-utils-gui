@@ -26,7 +26,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use serde_json::{json, Value};
+use serde_json::Value;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::oneshot;
 
@@ -54,7 +54,7 @@ struct Inner {
     child: Option<Child>,
     stdin: Option<ChildStdin>,
     next_id: u64,
-    pending: HashMap<u64, oneshot::Sender<Result<Value, String>>>,
+    pending: HashMap<String, oneshot::Sender<Result<Value, String>>>,
 }
 
 /// Owns the worker process and routes its messages.
@@ -80,18 +80,18 @@ impl WorkerManager {
     }
 
     /// Sends a request to the worker and waits for the matching response.
-    pub async fn call(&self, method: &str, params: Value) -> Result<Value, String> {
+    pub async fn call(&self, cmd: &str, params: Value) -> Result<Value, String> {
         self.ensure_started()?;
 
         let (sender, receiver) = oneshot::channel();
 
         let id = {
             let mut inner = self.lock();
-            let id = inner.next_id;
+            let id = format!("req-{}", inner.next_id);
             inner.next_id += 1;
-            inner.pending.insert(id, sender);
+            inner.pending.insert(id.clone(), sender);
 
-            if let Err(err) = write_request(&mut inner, id, method, params) {
+            if let Err(err) = write_request(&mut inner, &id, cmd, params) {
                 inner.pending.remove(&id);
                 return Err(err);
             }
@@ -104,20 +104,28 @@ impl WorkerManager {
             Ok(Err(_)) => Err("worker 响应通道已关闭".to_string()),
             Err(_) => {
                 self.lock().pending.remove(&id);
-                Err(format!("worker 响应超时: {method}"))
+                Err(format!("worker 响应超时: {cmd}"))
             }
         }
     }
 
     /// Sends a request to the worker without waiting for its response.
-    pub fn send(&self, method: &str, params: Value) -> Result<u64, String> {
+    pub fn send(&self, cmd: &str, params: Value) -> Result<String, String> {
         self.ensure_started()?;
 
         let mut inner = self.lock();
-        let id = inner.next_id;
+        let id = format!("req-{}", inner.next_id);
         inner.next_id += 1;
-        write_request(&mut inner, id, method, params)?;
+        write_request(&mut inner, &id, cmd, params)?;
         Ok(id)
+    }
+
+    /// Sends a request with an explicit caller-provided request/batch id.
+    pub fn send_with_id(&self, id: &str, cmd: &str, params: Value) -> Result<(), String> {
+        self.ensure_started()?;
+
+        let mut inner = self.lock();
+        write_request(&mut inner, id, cmd, params)
     }
 
     /// Stops the worker process (closing `stdin` first).
@@ -208,18 +216,26 @@ impl WorkerManager {
     }
 }
 
-/// Writes a request to the worker.
+/// Writes a flat NDJSON request to the worker matching `worker.py`:
+/// `{"id": "...", "cmd": "<cmd>", ...params}`
 fn write_request(
     inner: &mut Inner,
-    id: u64,
-    method: &str,
+    id: &str,
+    cmd: &str,
     params: Value,
 ) -> Result<(), String> {
-    let request = json!({
-        "id": id,
-        "method": method,
-        "params": params,
-    });
+    let mut map = match params {
+        Value::Object(obj) => obj,
+        Value::Null => serde_json::Map::new(),
+        other => {
+            let mut obj = serde_json::Map::new();
+            obj.insert("params".to_string(), other);
+            obj
+        }
+    };
+    map.insert("id".to_string(), Value::String(id.to_string()));
+    map.insert("cmd".to_string(), Value::String(cmd.to_string()));
+    let request = Value::Object(map);
 
     let line = serde_json::to_string(&request).map_err(|e| e.to_string())?;
 
@@ -477,10 +493,26 @@ fn spawn_reader_threads(
     });
 }
 
-/// Routes a message of the worker: responses go to the waiting request,
-/// events are forwarded to the webview.
+/// Routes a message of the worker:
+/// - Stream events (`start` / `progress` / `complete`) are always forwarded to the webview.
+/// - RPC responses (`result` / `error`) with a pending `id` resolve their caller's oneshot channel;
+///   unmatched `error` events are forwarded to the webview so batch errors surface cleanly.
 fn handle_message(inner: &Arc<Mutex<Inner>>, app: &AppHandle, value: Value) {
-    let id = value.get("id").and_then(|id| id.as_u64());
+    let msg_type = value
+        .get("type")
+        .and_then(|t| t.as_str())
+        .unwrap_or("");
+
+    if matches!(msg_type, "start" | "progress" | "complete") {
+        emit_event(app, value);
+        return;
+    }
+
+    let id = match value.get("id") {
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(Value::Number(n)) => Some(n.to_string()),
+        _ => None,
+    };
 
     if let Some(id) = id {
         let sender = {
@@ -491,33 +523,26 @@ fn handle_message(inner: &Arc<Mutex<Inner>>, app: &AppHandle, value: Value) {
             guard.pending.remove(&id)
         };
 
-        match sender {
-            Some(sender) => {
-                let is_error = value
-                    .get("type")
-                    .and_then(|t| t.as_str())
-                    .map(|t| t.eq_ignore_ascii_case("error"))
-                    .unwrap_or(false)
-                    || (value.get("error").is_some() && value.get("result").is_none());
+        if let Some(sender) = sender {
+            let is_error = msg_type.eq_ignore_ascii_case("error")
+                || value.get("ok").and_then(|v| v.as_bool()) == Some(false)
+                || (value.get("error").is_some()
+                    && value.get("data").is_none()
+                    && value.get("result").is_none());
 
-                let response = if is_error {
-                    Err(error_message(&value))
-                } else {
-                    Ok(value
-                        .get("result")
-                        .cloned()
-                        .unwrap_or_else(|| value.clone()))
-                };
+            let response = if is_error {
+                Err(error_message(&value))
+            } else {
+                Ok(value
+                    .get("data")
+                    .or_else(|| value.get("result"))
+                    .cloned()
+                    .unwrap_or_else(|| value.clone()))
+            };
 
-                let _ = sender.send(response);
-            }
-            None => {
-                if value.get("error").is_some() {
-                    log::error!("worker 返回错误: {}", error_message(&value));
-                }
-            }
+            let _ = sender.send(response);
+            return;
         }
-        return;
     }
 
     emit_event(app, value);
@@ -614,6 +639,7 @@ pub fn is_heic(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn extracts_error_messages() {

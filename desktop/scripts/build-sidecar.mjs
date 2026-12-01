@@ -53,17 +53,46 @@ function detectTargetTriple() {
   fail('无法从 `rustc -vV` 中解析 host target triple')
 }
 
+/** Resolves the PyInstaller command (venv -> PATH -> `uv run --with pyinstaller`). */
+function resolvePyInstallerCommand() {
+  const isWindows = process.platform === 'win32'
+  const venvBin = isWindows
+    ? join(repoRoot, '.venv', 'Scripts', 'pyinstaller.exe')
+    : join(repoRoot, '.venv', 'bin', 'pyinstaller')
+
+  if (existsSync(venvBin)) {
+    return { bin: venvBin, prefixArgs: [] }
+  }
+
+  try {
+    execFileSync(isWindows ? 'where' : 'which', ['pyinstaller'], { stdio: 'ignore' })
+    return { bin: 'pyinstaller', prefixArgs: [] }
+  } catch {
+    // fall through
+  }
+
+  try {
+    execFileSync(isWindows ? 'where' : 'which', ['uv'], { stdio: 'ignore' })
+    return { bin: 'uv', prefixArgs: ['run', '--with', 'pyinstaller', 'pyinstaller'] }
+  } catch {
+    // fall through
+  }
+
+  fail('未找到 pyinstaller 或 uv，请先安装 pyinstaller（例如 `uv tool install pyinstaller` 或 `pip install pyinstaller`）')
+}
+
 /** Runs PyInstaller with the worker spec. */
 function buildWithPyInstaller() {
   if (!existsSync(SPEC_FILE)) {
     fail(`未找到 PyInstaller 配置文件: ${SPEC_FILE}`)
   }
 
-  const args = ['--noconfirm', '--clean', SPEC_FILE]
+  const { bin, prefixArgs } = resolvePyInstallerCommand()
+  const args = [...prefixArgs, '--noconfirm', '--clean', SPEC_FILE]
 
-  log(`运行 pyinstaller ${args.join(' ')}`)
+  log(`运行 ${bin} ${args.join(' ')}`)
   try {
-    execFileSync('pyinstaller', args, {
+    execFileSync(bin, args, {
       cwd: repoRoot,
       stdio: 'inherit',
       env: { ...process.env, PYINSTALLER_CONFIG_DIR: join(repoRoot, 'build', 'pyinstaller') },
