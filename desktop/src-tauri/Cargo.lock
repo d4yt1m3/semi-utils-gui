@@ -3026,7 +3026,7 @@ dependencies = [
 
 [[package]]
 name = "semi-utils-desktop"
-version = "2.1.5"
+version = "3.0.0-beta.1"
 dependencies = [
  "env_logger",
  "log",
