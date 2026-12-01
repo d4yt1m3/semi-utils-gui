@@ -90,14 +90,14 @@ export function PreviewCanvas({
         </>
       ) : (
         <div className="flex min-h-0 flex-1 items-center justify-center p-8">
-          <div className="flex w-full max-w-md flex-col items-center gap-5 rounded-2xl border border-dashed border-studio-hairline bg-studio-panel/60 px-8 py-14 text-center">
+          <div className="flex w-full max-w-lg flex-col items-center gap-5 rounded-2xl border border-dashed border-studio-hairline bg-studio-panel/60 px-8 py-14 text-center">
             <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
               <ImagePlus className="size-6" />
             </div>
             <div className="space-y-1.5">
               <h2 className="text-base font-semibold">拖拽照片或文件夹到此处开始</h2>
-              <p className="text-xs text-muted-foreground">
-                支持 JPEG / PNG / HEIC，导入后即可实时预览水印效果并批量导出。
+              <p className="text-balance text-xs leading-relaxed text-muted-foreground">
+                支持 JPEG · PNG · HEIC，实时预览水印效果并一键批量导出
               </p>
             </div>
             <div className="flex items-center gap-2">
