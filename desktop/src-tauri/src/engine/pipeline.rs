@@ -259,20 +259,122 @@ pub fn start_process(
     let mut all_buffer: Vec<Buffer> = vec![output.clone()];
     let mut last_merger_idx: i64 = -1;
 
-    for (index, context) in contexts.iter_mut().enumerate() {
-        let name = context.processor_name();
+    // Precompute which `all_buffer[k]` slots are referenced by later `select` expressions
+    // so peephole fusion only skips intermediates that are provably dead afterward.
+    let select_refs: Vec<Option<Vec<i64>>> = contexts
+        .iter()
+        .map(|ctx| ctx.get("select").and_then(|raw| parse_select(raw).ok()))
+        .collect();
+    let is_selected_after = |buf_idx: i64, after_node: usize| -> bool {
+        for j in (after_node + 1)..select_refs.len() {
+            if let Some(refs) = &select_refs[j] {
+                if refs.contains(&buf_idx) {
+                    return true;
+                }
+            }
+        }
+        false
+    };
+
+    let mut index = 0usize;
+    while index < contexts.len() {
+        let name = contexts[index].processor_name();
         if name.is_empty() {
             return Err(format!("第 {} 个处理器缺少 processor_name", index + 1));
         }
 
+        // Peephole Fusion B: `resize(scale > 1) -> alignment -> crop`
+        // Eliminates the 814 MB intermediate resize buffer AND the 814 MB alignment canvas!
+        if name == "resize"
+            && index + 2 < contexts.len()
+            && contexts[index + 1].processor_name() == "alignment"
+            && contexts[index + 2].processor_name() == "crop"
+            && !contexts[index].contains("select")
+            && !contexts[index].contains("buffer_path")
+            && !contexts[index + 2].contains("select")
+            && !contexts[index + 2].contains("buffer_path")
+            && output.len() == 1
+            && !is_selected_after((index + 1) as i64, index + 1)
+            && !is_selected_after((index + 2) as i64, index + 2)
+        {
+            let w_param = contexts[index].get_int("width", 0);
+            let h_param = contexts[index].get_int("height", 0);
+            let scale = parse_scale_param(contexts[index].get("scale"));
+            if w_param == 0 && h_param == 0 && scale > 1.0 {
+                let src_img = Arc::clone(&output[0]);
+                let virtual_w = (src_img.width as f64 * scale) as u32;
+                let virtual_h = (src_img.height as f64 * scale) as u32;
+                let resize_buf_idx = (index + 1) as i64;
+
+                let virtual_layer = crate::engine::mergers::AlignedLayer::VirtualScaled {
+                    src: src_img,
+                    scale,
+                    virtual_width: virtual_w,
+                    virtual_height: virtual_h,
+                };
+
+                // Collect layers for `alignment` at `index + 1`
+                let layers = collect_aligned_layers(
+                    &contexts[index + 1],
+                    &all_buffer,
+                    last_merger_idx,
+                    index + 1,
+                    Some((resize_buf_idx, virtual_layer)),
+                )?;
+                let fused = crate::engine::mergers::alignment_fused_with_crop(
+                    layers,
+                    &contexts[index + 1],
+                    &contexts[index + 2],
+                )?;
+                let fused_buf = vec![Arc::new(fused)];
+                all_buffer.push(Vec::new()); // placeholder for skipped resize
+                all_buffer.push(Vec::new()); // placeholder for skipped alignment
+                all_buffer.push(fused_buf.clone());
+                output = fused_buf;
+                last_merger_idx = (index + 1) as i64;
+                index += 3;
+                continue;
+            }
+        }
+
+        // Peephole Fusion A: `alignment -> crop`
+        if name == "alignment"
+            && index + 1 < contexts.len()
+            && contexts[index + 1].processor_name() == "crop"
+            && !contexts[index + 1].contains("select")
+            && !contexts[index + 1].contains("buffer_path")
+            && !is_selected_after((index + 1) as i64, index + 1)
+        {
+            let layers = collect_aligned_layers(
+                &contexts[index],
+                &all_buffer,
+                last_merger_idx,
+                index,
+                None,
+            )?;
+            let fused = crate::engine::mergers::alignment_fused_with_crop(
+                layers,
+                &contexts[index],
+                &contexts[index + 1],
+            )?;
+            let fused_buf = vec![Arc::new(fused)];
+            all_buffer.push(Vec::new()); // placeholder for skipped alignment
+            all_buffer.push(fused_buf.clone());
+            output = fused_buf;
+            last_merger_idx = index as i64;
+            index += 2;
+            continue;
+        }
+
         let category = crate::engine::processors::category(&name);
+        let context = &mut contexts[index];
 
         if let Some(raw) = context.get("select").cloned() {
             let indexes = parse_select(&raw)?;
             let mut flattened: Buffer = Vec::new();
-            for index in indexes {
-                let buffer = all_buffer.get(index as usize).ok_or_else(|| {
-                    format!("select 索引 {index} 超出范围 (共 {} 个缓冲区)", all_buffer.len())
+            for sel_idx in indexes {
+                let buffer = all_buffer.get(sel_idx as usize).ok_or_else(|| {
+                    format!("select 索引 {sel_idx} 超出范围 (共 {} 个缓冲区)", all_buffer.len())
                 })?;
                 flattened.extend(buffer.iter().cloned());
             }
@@ -295,6 +397,7 @@ pub fn start_process(
         crate::engine::processors::run(&name, context, resources)?;
         output = context.get_buffer()?;
         all_buffer.push(output.clone());
+        index += 1;
     }
 
     let result = output
@@ -313,6 +416,63 @@ pub fn start_process(
     drop(all_buffer);
     drop(contexts);
     Ok(Arc::try_unwrap(result).unwrap_or_else(|arc| (*arc).clone()))
+}
+
+/// Parses the `scale` parameter of a `resize` node.
+fn parse_scale_param(value: Option<&Json>) -> f64 {
+    match value {
+        Some(Json::Number(n)) => n.as_f64().unwrap_or(0.0),
+        Some(Json::String(s)) => s.trim().parse::<f64>().unwrap_or(0.0),
+        _ => 0.0,
+    }
+}
+
+/// Collects concrete and optional virtual-scaled layers for a fused `alignment` node.
+fn collect_aligned_layers(
+    align_ctx: &PipelineContext,
+    all_buffer: &[Buffer],
+    last_merger_idx: i64,
+    align_node_idx: usize,
+    virtual_slot: Option<(i64, crate::engine::mergers::AlignedLayer)>,
+) -> Result<Vec<crate::engine::mergers::AlignedLayer>, String> {
+    use crate::engine::mergers::AlignedLayer;
+    let mut layers = Vec::new();
+
+    if let Some(raw) = align_ctx.get("select") {
+        let indexes = parse_select(raw)?;
+        for sel_idx in indexes {
+            if let Some((v_idx, ref v_layer)) = virtual_slot {
+                if sel_idx == v_idx {
+                    layers.push(v_layer.clone());
+                    continue;
+                }
+            }
+            let buffer = all_buffer.get(sel_idx as usize).ok_or_else(|| {
+                format!("select 索引 {sel_idx} 超出范围 (共 {} 个缓冲区)", all_buffer.len())
+            })?;
+            for img in buffer {
+                layers.push(AlignedLayer::Concrete(Arc::clone(img)));
+            }
+        }
+    } else {
+        let start = (last_merger_idx + 1) as usize;
+        let end = align_node_idx + 1;
+        for buf_idx in start..end {
+            if let Some((v_idx, ref v_layer)) = virtual_slot {
+                if buf_idx as i64 == v_idx {
+                    layers.push(v_layer.clone());
+                    continue;
+                }
+            }
+            if let Some(buffer) = all_buffer.get(buf_idx) {
+                for img in buffer {
+                    layers.push(AlignedLayer::Concrete(Arc::clone(img)));
+                }
+            }
+        }
+    }
+
+    Ok(layers)
 }
 
 /// Parses the `select` value of a node.

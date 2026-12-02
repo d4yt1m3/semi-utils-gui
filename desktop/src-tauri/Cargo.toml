@@ -24,6 +24,7 @@ tokio = { version = "1", features = ["sync", "time"] }
 log = "0.4"
 env_logger = "0.11"
 image = "0.25"
+zune-jpeg = "0.5"
 fast_image_resize = "5"
 ab_glyph = "0.2"
 minijinja = { version = "3", features = ["builtins"] }

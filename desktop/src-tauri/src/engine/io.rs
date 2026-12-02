@@ -18,6 +18,10 @@ use crate::engine::image::Img;
 pub const THUMBNAIL_BACKGROUND: [u8; 4] = [24, 24, 27, 255];
 
 /// Loads an image and applies the EXIF orientation.
+///
+/// For JPEG files, uses `zune-jpeg`'s single-pass SIMD YCbCr -> RGBA decoder
+/// directly (eliminating the 152 MB intermediate RGB buffer and single-threaded
+/// RGB -> RGBA expansion), falling back to `image::ImageReader` if needed.
 pub fn load_image(path: &Path) -> Result<Img, String> {
     let extension = path
         .extension()
@@ -27,6 +31,12 @@ pub fn load_image(path: &Path) -> Result<Img, String> {
 
     if matches!(extension.as_str(), "heic" | "heif") {
         return load_heic(path);
+    }
+
+    if matches!(extension.as_str(), "jpg" | "jpeg") {
+        if let Ok(img) = load_jpeg_fast(path) {
+            return Ok(img);
+        }
     }
 
     let file = std::fs::File::open(path)
@@ -44,6 +54,52 @@ pub fn load_image(path: &Path) -> Result<Img, String> {
     dynamic.apply_orientation(orientation);
 
     Ok(Img::from_rgba8(dynamic.to_rgba8()))
+}
+
+/// Fast single-pass SIMD JPEG -> RGBA loader using `zune-jpeg`.
+fn load_jpeg_fast(path: &Path) -> Result<Img, String> {
+    use zune_jpeg::zune_core::bytestream::ZCursor;
+    use zune_jpeg::zune_core::colorspace::ColorSpace;
+    use zune_jpeg::zune_core::options::DecoderOptions;
+    use zune_jpeg::JpegDecoder;
+
+    let bytes = std::fs::read(path)
+        .map_err(|err| format!("无法读取图片 {}: {err}", path.display()))?;
+
+    // Read EXIF orientation cheaply from the in-memory bytes before decoding.
+    let orientation = {
+        let mut cursor = std::io::Cursor::new(&bytes);
+        exif::Reader::new()
+            .read_from_container(&mut cursor)
+            .ok()
+            .and_then(|ex| ex.get_field(exif::Tag::Orientation, exif::In::PRIMARY).and_then(|f| f.value.get_uint(0)))
+            .and_then(|v| Orientation::from_exif(v as u8))
+            .unwrap_or(Orientation::NoTransforms)
+    };
+
+    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(&bytes), options);
+    let data = decoder
+        .decode()
+        .map_err(|err| format!("zune-jpeg 解码失败: {err:?}"))?;
+    let info = decoder
+        .info()
+        .ok_or_else(|| "zune-jpeg 缺少尺寸信息".to_string())?;
+
+    let (width, height) = (info.width as u32, info.height as u32);
+    if data.len() != (width as usize) * (height as usize) * 4 {
+        return Err("zune-jpeg 输出缓冲区尺寸不匹配".to_string());
+    }
+
+    if orientation == Orientation::NoTransforms {
+        return Ok(Img { width, height, data });
+    }
+
+    let rgba = image::RgbaImage::from_raw(width, height, data)
+        .ok_or_else(|| "无法构造 RGBA 图像".to_string())?;
+    let mut dynamic = image::DynamicImage::ImageRgba8(rgba);
+    dynamic.apply_orientation(orientation);
+    Ok(Img::from_rgba8(dynamic.into_rgba8()))
 }
 
 /// Loads a HEIC / HEIF image.

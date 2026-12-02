@@ -309,7 +309,11 @@ pub fn watermark(context: &mut PipelineContext, resources: &Resources) -> Result
         canvas_height.max(0) as u32,
         color,
     );
-    canvas.paste_masked(&image, left_margin, top_margin);
+    if image.is_opaque() {
+        canvas.paste(&image, left_margin, top_margin);
+    } else {
+        canvas.paste_masked(&image, left_margin, top_margin);
+    }
 
     let footer_start_y = top_margin + image.height as i64;
 
@@ -692,7 +696,7 @@ pub fn crop(context: &mut PipelineContext) -> Result<(), String> {
 }
 
 /// Parses the `offset` of the crop filter.
-fn parse_offset(value: Option<&str>) -> Result<(i64, i64), String> {
+pub(crate) fn parse_offset(value: Option<&str>) -> Result<(i64, i64), String> {
     let Some(value) = value else {
         return Ok((0, 0));
     };

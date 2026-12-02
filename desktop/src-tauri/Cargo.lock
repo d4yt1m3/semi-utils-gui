@@ -3719,6 +3719,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "tokio",
+ "zune-jpeg",
 ]
 
 [[package]]

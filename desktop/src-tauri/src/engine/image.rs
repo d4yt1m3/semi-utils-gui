@@ -113,9 +113,13 @@ impl Img {
         self.data[index..index + 4].copy_from_slice(&color);
     }
 
-    /// `true` when every pixel is fully opaque.
+    /// `true` when every pixel is fully opaque (checked in parallel).
     pub fn is_opaque(&self) -> bool {
-        self.data.chunks_exact(4).all(|pixel| pixel[3] == 255)
+        if self.data.len() >= 262_144 {
+            self.data.par_chunks_exact(4).all(|pixel| pixel[3] == 255)
+        } else {
+            self.data.chunks_exact(4).all(|pixel| pixel[3] == 255)
+        }
     }
 
     /// Drops the alpha channel (the result is fully opaque).
@@ -331,6 +335,44 @@ impl Img {
     /// Resizes the image with fast SIMD bilinear filtering (ideal for low-frequency / blurred images).
     pub fn resize_bilinear(&self, width: u32, height: u32) -> Img {
         self.resize_with_filter(width, height, FirFilterType::Bilinear)
+    }
+
+    /// Crops a sub-rectangle `(left, top, width, height)` in source coordinates and
+    /// scales it directly to `(dst_w, dst_h)` with SIMD bilinear filtering in one pass.
+    pub fn resize_crop_bilinear(
+        &self,
+        left: f64,
+        top: f64,
+        width: f64,
+        height: f64,
+        dst_w: u32,
+        dst_h: u32,
+    ) -> Img {
+        if dst_w == 0 || dst_h == 0 || self.width == 0 || self.height == 0 {
+            return Img::new(dst_w, dst_h, [0, 0, 0, 0]);
+        }
+        let max_w = self.width as f64;
+        let max_h = self.height as f64;
+        let l = left.clamp(0.0, (max_w - 1.0).max(0.0));
+        let t = top.clamp(0.0, (max_h - 1.0).max(0.0));
+        let w = width.clamp(1.0, (max_w - l).max(1.0));
+        let h = height.clamp(1.0, (max_h - t).max(1.0));
+
+        let src = FirImageRef::new(self.width, self.height, &self.data, PixelType::U8x4)
+            .expect("source buffer matches dimensions");
+        let mut dst = FirImage::new(dst_w, dst_h, PixelType::U8x4);
+        let mut resizer = Resizer::new();
+        let options = ResizeOptions::new()
+            .resize_alg(ResizeAlg::Convolution(FirFilterType::Bilinear))
+            .crop(l, t, w, h);
+        resizer
+            .resize(&src, &mut dst, &options)
+            .expect("fast_image_resize U8x4 crop+resize succeeds");
+        Img {
+            width: dst_w,
+            height: dst_h,
+            data: dst.into_vec(),
+        }
     }
 
     /// Swaps the axes of the image using cache-blocked parallel tiles.
