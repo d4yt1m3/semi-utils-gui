@@ -11,6 +11,9 @@ env:
   PACKAGE_BASENAME: semi-utils
   PLATFORM: macos-arm64
 
+permissions:
+  contents: write
+
 jobs:
   build-and-package:
     name: Build and Package for Release
@@ -76,3 +79,12 @@ jobs:
             desktop/src-tauri/target/release/bundle/dmg/*.dmg
             desktop/src-tauri/target/release/bundle/macos/*.app
           if-no-files-found: error
+
+      - name: Upload to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: |
+            desktop/src-tauri/target/release/bundle/dmg/*.dmg
