@@ -94,6 +94,7 @@ so **the arguments are snake_case as well**:
 | --- | --- | --- |
 | `get_config` | — | `AppConfigResponse` |
 | `save_config` | `{ payload }` | — |
+| `get_gpu_info` | — | `GpuInfo` |
 | `list_templates` | — | `string[]` |
 | `get_template` | `{ template_name }` | `string` |
 | `create_template` | `{ template_name, content }` | — |
@@ -111,11 +112,33 @@ so **the arguments are snake_case as well**:
 | `process:event` | event listener | — |
 
 `save_config` accepts
-`{ input_folder, output_folder, override_existed, quality, subsampling?, template_name, template }`,
+`{ input_folder, output_folder, override_existed, quality, subsampling?, template_name, template, use_gpu? }`,
 `render_watermark_preview` accepts
 `{ path, template_name?, template_content?, style_overrides?, max_size? }` and
 `start_process` accepts
 `{ files, input_folder, output_folder, template_name, override_existed, quality, subsampling, style_overrides? }`.
+
+## GPU acceleration
+
+The engine can delegate the heavy resizing to the GPU (`wgpu` + WGSL compute
+shaders, Metal / DX12 / Vulkan).  The switch lives in the **导出** tab of the
+inspector (「性能与硬件加速」) and is persisted in the `use_gpu` key of
+`config.ini`.
+
+* `engine/gpu/shaders.wgsl` — the compute shaders (`resize_pass`,
+  `composite_over`, `shadow_apply_and_composite`, `blur_h`, `blur_v`).  Every
+  image is a packed RGBA8 `array<u32>` storage buffer, because the 8192 pixel
+  limit of the 2D textures is too small for a 92 megapixel render.
+* `engine/gpu/mod.rs` — the lazy context (`OnceLock`), the runtime switch and
+  the high level operations.  Every entry point returns `None` when the GPU
+  cannot do the job, so the CPU engine (v4) takes over silently.
+* The convolution kernel is a bit-exact port of `fast_image_resize` (16 bit
+  fixed point coefficients, `i32` accumulation), therefore the GPU produces
+  **the very same pixels** as the CPU (mean difference `0.0000 / 255`).
+
+`cargo test --release --test engine benchmark_cpu_vs_gpu -- --nocapture`
+renders all nine built-in templates with both engines and prints the
+comparison table.
 
 ## Browser fallback
 

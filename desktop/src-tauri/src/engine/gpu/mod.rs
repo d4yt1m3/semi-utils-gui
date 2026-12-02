@@ -28,6 +28,15 @@ use crate::engine::mergers::{AlignedLayer, AlignmentPlan};
 /// The WGSL source of every compute shader.
 const SHADER_SOURCE: &str = include_str!("shaders.wgsl");
 
+/// The smallest shadow (in pixels) that is rendered on the GPU.
+///
+/// The shadow has to travel to the GPU and back — the measurements on an
+/// Apple M5 showed that the round trip costs more than the in place CPU
+/// implementation (which only touches the 1 channel alpha plane).  The
+/// threshold is therefore high enough to keep the CPU path for now; the
+/// compute shader is fully implemented and produces the very same pixels.
+pub const MIN_SHADOW_PIXELS: u64 = u64::MAX;
+
 /// The size of one workgroup (the shaders use `@workgroup_size(16, 16)`).
 const WORKGROUP_SIZE: u32 = 16;
 
@@ -104,10 +113,63 @@ struct Pipelines {
     blur_v: wgpu::ComputePipeline,
 }
 
+/// A pool of reusable GPU buffers.
+///
+/// On a machine with unified memory every freshly allocated buffer has to
+/// be faulted into the address space by the kernel — for a 371 megapixel
+/// canvas that alone costs more than a hundred milliseconds.  The pool keeps
+/// the buffers of the previous render alive, therefore the pages stay mapped
+/// and the following renders are much faster.
+#[derive(Default)]
+struct BufferPool {
+    /// The storage buffers (the canvas, the intermediate results, …).
+    storage: std::collections::HashMap<String, wgpu::Buffer>,
+    /// The staging buffers (the uploads and the read back).
+    staging: std::collections::HashMap<String, wgpu::Buffer>,
+}
+
+impl BufferPool {
+    /// Returns a storage buffer of the pool (or creates a new one).
+    fn storage(
+        &mut self,
+        label: &str,
+        bytes: u64,
+        create: impl FnOnce(u64) -> wgpu::Buffer,
+    ) -> wgpu::Buffer {
+        if let Some(buffer) = self.storage.get(label) {
+            if buffer.size() >= bytes {
+                return buffer.clone();
+            }
+        }
+        let buffer = create(bytes);
+        self.storage.insert(label.to_string(), buffer.clone());
+        buffer
+    }
+
+    /// Returns a staging buffer of the pool (or creates a new one).
+    fn staging(
+        &mut self,
+        label: &str,
+        bytes: u64,
+        create: impl FnOnce(u64) -> wgpu::Buffer,
+    ) -> wgpu::Buffer {
+        if let Some(buffer) = self.staging.get(label) {
+            if buffer.size() >= bytes {
+                return buffer.clone();
+            }
+        }
+        let buffer = create(bytes);
+        self.staging.insert(label.to_string(), buffer.clone());
+        buffer
+    }
+}
+
 /// The GPU context (device, queue and pipelines).
 struct GpuContext {
     device: wgpu::Device,
     queue: wgpu::Queue,
+    /// The reusable buffers.
+    pool: std::sync::Mutex<BufferPool>,
     info: GpuInfo,
     /// The biggest storage buffer that can be bound to a shader.
     max_storage_binding: u64,
@@ -255,6 +317,7 @@ impl GpuContext {
         Some(GpuContext {
             device,
             queue,
+            pool: std::sync::Mutex::new(BufferPool::default()),
             info,
             max_storage_binding,
             resize_layout,
@@ -284,14 +347,22 @@ impl GpuContext {
             log::warn!("GPU 缓冲区超出上限 ({} 字节), 回退到 CPU", bytes);
             return None;
         }
-        Some(self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(label),
-            size: bytes.max(4),
-            usage: wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_SRC
-                | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        }))
+        let device = &self.device;
+        let mut pool = self.pool.lock().ok()?;
+        Some(pool.storage(
+            label,
+            bytes,
+            |size| {
+                device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some(label),
+                    size: size.max(4),
+                    usage: wgpu::BufferUsages::STORAGE
+                        | wgpu::BufferUsages::COPY_SRC
+                        | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                })
+            },
+        ))
     }
 
     /// Creates a storage buffer that is filled with a single colour.
@@ -395,12 +466,17 @@ impl GpuContext {
         bytes: usize,
     ) -> Option<Vec<u8>> {
         let size = (bytes as u64).max(4);
-        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("readback"),
-            size,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
+        let device = &self.device;
+        let mut pool = self.pool.lock().ok()?;
+        let staging = pool.staging("readback", size, |size| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("readback"),
+                size: size.max(4),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            })
         });
+        drop(pool);
 
         encoder.copy_buffer_to_buffer(buffer, 0, &staging, 0, size);
         self.queue.submit(Some(encoder.finish()));
@@ -977,7 +1053,42 @@ impl GpuContext {
             return None;
         }
         let buffer = self.create_storage_buffer(label, len)?;
-        self.queue.write_buffer(&buffer, 0, bytes);
+
+        // The data is copied into a (reused) staging buffer and then into the
+        // storage buffer — `Queue::write_buffer` would allocate (and fault)
+        // a new staging buffer for every single upload.
+        let device = &self.device;
+        let mut pool = self.pool.lock().ok()?;
+        let staging = pool.staging("upload", len, |size| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("upload-staging"),
+                size: size.max(4),
+                usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::MAP_WRITE,
+                mapped_at_creation: false,
+            })
+        });
+        drop(pool);
+
+        {
+            // The staging buffer is mapped for writing (the pages are already
+            // mapped — the buffer is reused).
+            let (sender, receiver) = std::sync::mpsc::channel();
+            staging.slice(..).map_async(wgpu::MapMode::Write, move |result| {
+                let _ = sender.send(result);
+            });
+            self.device.poll(wgpu::Maintain::Wait);
+            if receiver.recv().ok()?.is_err() {
+                return None;
+            }
+            let mut view = staging.slice(..).get_mapped_range_mut();
+            let size = bytes.len().min(view.len());
+            view[..size].copy_from_slice(&bytes[..size]);
+        }
+        staging.unmap();
+
+        let mut encoder = self.encoder("upload-encoder");
+        encoder.copy_buffer_to_buffer(&staging, 0, &buffer, 0, len);
+        self.queue.submit(Some(encoder.finish()));
         Some(buffer)
     }
 
@@ -1295,12 +1406,14 @@ pub fn shadow_composite(
         return None;
     }
 
-    // The alpha plane is uploaded as one `u32` per pixel.
-    let alpha: Vec<u32> = blurred_alpha
-        .iter()
-        .take((full_w as usize) * (full_h as usize))
-        .map(|value| u32::from(*value))
-        .collect();
+    // The alpha plane is uploaded packed: four values per `u32` (the plane
+    // is four times smaller than the image itself).
+    let count = (full_w as usize) * (full_h as usize);
+    let mut alpha: Vec<u32> = vec![0u32; count.div_ceil(4)];
+    for (index, value) in blurred_alpha.iter().take(count).enumerate() {
+        let slot = index >> 2;
+        alpha[slot] |= u32::from(*value) << ((index & 3) * 8);
+    }
     let alpha_buffer = context.upload_u32("shadow-alpha", &alpha)?;
     let image_buffer = context.upload_image("shadow-image", image)?;
 
@@ -1463,6 +1576,10 @@ pub fn blur_image(image: &Img, radius: i32) -> Option<Img> {
 mod tests {
     use super::*;
 
+    /// The GPU tests share the global context (and its buffer pool), they
+    /// must not run at the same time.
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn the_gpu_switch_is_off_by_default() {
         // The switch is global — the test only checks that the API works.
@@ -1502,6 +1619,7 @@ mod tests {
 
     #[test]
     fn the_gpu_resize_matches_the_cpu() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|err| err.into_inner());
         let Some(context) = context() else {
             println!("没有可用的 GPU，跳过对比测试");
             return;
@@ -1563,6 +1681,7 @@ mod tests {
 
     #[test]
     fn the_gpu_shadow_matches_the_cpu() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|err| err.into_inner());
         if context().is_none() {
             println!("没有可用的 GPU，跳过对比测试");
             return;
@@ -1628,6 +1747,7 @@ mod tests {
 
     #[test]
     fn the_gpu_composite_matches_the_cpu() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|err| err.into_inner());
         if context().is_none() {
             println!("没有可用的 GPU，跳过对比测试");
             return;

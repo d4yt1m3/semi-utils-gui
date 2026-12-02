@@ -631,7 +631,14 @@ pub fn shadow(context: &mut PipelineContext) -> Result<(), String> {
 
         // The GPU applies the falloff and composites the foreground image in
         // a single dispatch (the CPU engine does the very same thing).
-        if crate::engine::gpu::is_gpu_enabled() {
+        //
+        // The shadow has to be moved to the GPU and back, which is slower
+        // than the in place CPU implementation — the GPU is therefore only
+        // used for the images that are big enough to profit from it.
+        let shadow_pixels = (full_w as u64) * (full_h as u64);
+        if crate::engine::gpu::is_gpu_enabled()
+            && shadow_pixels >= crate::engine::gpu::MIN_SHADOW_PIXELS
+        {
             if let Some(composited) = crate::engine::gpu::shadow_composite(
                 &image,
                 &blurred_alpha,

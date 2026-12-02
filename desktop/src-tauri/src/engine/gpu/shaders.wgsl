@@ -263,7 +263,10 @@ fn shadow_apply_and_composite(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
 
-    let alpha = alpha_plane[y * shadow.full_w + x];
+    // The alpha plane is packed: four values per `u32`.
+    let index = y * shadow.full_w + x;
+    let packed = alpha_plane[index >> 2u];
+    let alpha = (packed >> ((index & 3u) * 8u)) & 0xffu;
     let mapped = falloff_lut[alpha];
 
     var result = vec4<u32>(0u);
