@@ -424,10 +424,7 @@ fn load_logo(path: Option<&str>, resources: &Resources) -> Result<Option<Arc<Img
     if path.trim().is_empty() {
         return Ok(None);
     }
-    let mut candidate = PathBuf::from(path);
-    if !candidate.is_absolute() {
-        candidate = resources.logos_dir.join(path);
-    }
+    let candidate = resources.logo_path(path);
     if !candidate.exists() {
         log::warn!("找不到 Logo: {}", candidate.display());
         return Ok(None);
@@ -767,8 +764,8 @@ pub(crate) fn compute_canvas_fit_size(
 /// Backdrop modes:
 /// * `"solid"` (default) — fills with `color` (default `#FFFFFF`).
 /// * `"adaptive"` — uses `color` if provided, else extracts OKLab adaptive paper tint.
-/// * `"blur"` — cover-scales the photo to fill the canvas and applies Gaussian blur.
-pub fn canvas_fit(context: &mut PipelineContext) -> Result<(), String> {
+/// * `"blur"` — cover-scales the original photo and applies Gaussian blur.
+pub fn canvas_fit(context: &mut PipelineContext, original: &Buffer) -> Result<(), String> {
     let ratio_raw = context.get_str("ratio").unwrap_or_default();
     let Some((rw, rh)) = parse_aspect_ratio(&ratio_raw) else {
         return Ok(());
@@ -793,7 +790,7 @@ pub fn canvas_fit(context: &mut PipelineContext) -> Result<(), String> {
     let buffer = context.get_buffer()?;
     let mut result: Buffer = Vec::with_capacity(buffer.len());
 
-    for image in buffer {
+    for (index, image) in buffer.into_iter().enumerate() {
         let fw = image.width;
         let fh = image.height;
         let pad = ((fw.max(fh) as f64) * padding_vh / 100.0).round() as u32;
@@ -801,13 +798,13 @@ pub fn canvas_fit(context: &mut PipelineContext) -> Result<(), String> {
 
         let mut canvas = match backdrop.as_str() {
             "blur" => {
-                // Cover-scale the foreground to fill `(canvas_w, canvas_h)` then blur.
-                let scale_w = canvas_w as f64 / fw.max(1) as f64;
-                let scale_h = canvas_h as f64 / fh.max(1) as f64;
+                let source = original.get(index).or(original.first()).unwrap_or(&image);
+                let scale_w = canvas_w as f64 / source.width.max(1) as f64;
+                let scale_h = canvas_h as f64 / source.height.max(1) as f64;
                 let cover_scale = scale_w.max(scale_h);
-                let scaled_w = ((fw as f64) * cover_scale).ceil().max(canvas_w as f64) as u32;
-                let scaled_h = ((fh as f64) * cover_scale).ceil().max(canvas_h as f64) as u32;
-                let scaled = image.resize_bilinear(scaled_w, scaled_h);
+                let scaled_w = ((source.width as f64) * cover_scale).ceil().max(canvas_w as f64) as u32;
+                let scaled_h = ((source.height as f64) * cover_scale).ceil().max(canvas_h as f64) as u32;
+                let scaled = source.resize_bilinear(scaled_w, scaled_h);
                 let crop_x = ((scaled_w - canvas_w) / 2) as i64;
                 let crop_y = ((scaled_h - canvas_h) / 2) as i64;
                 let cropped = scaled.crop_padded(

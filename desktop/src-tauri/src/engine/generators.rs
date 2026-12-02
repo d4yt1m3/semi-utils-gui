@@ -238,10 +238,7 @@ fn context_config(context: &PipelineContext) -> serde_json::Map<String, Json> {
 fn render_segment(segment: &TextSegment, resources: &Resources) -> Result<Img, String> {
     let image = match &segment.image_path {
         Some(path) if !path.trim().is_empty() => {
-            let mut candidate = std::path::PathBuf::from(path);
-            if !candidate.is_absolute() {
-                candidate = resources.logos_dir.join(path);
-            }
+            let candidate = resources.logo_path(path);
             if candidate.exists() {
                 crate::engine::io::load_image(&candidate)?
             } else {

@@ -3,7 +3,7 @@
 //! Every processor of the Python implementation (`processor/filters.py`,
 //! `processor/generators.py` and `processor/mergers.py`) is implemented here.
 
-use crate::engine::pipeline::PipelineContext;
+use crate::engine::pipeline::{Buffer, PipelineContext};
 use crate::engine::Resources;
 
 /// The category of a processor (`filter`, `generator` or `merger`).
@@ -24,6 +24,7 @@ pub fn run(
     name: &str,
     context: &mut PipelineContext,
     resources: &Resources,
+    original: &Buffer,
 ) -> Result<(), String> {
     match name {
         "blur" => crate::engine::filters::blur(context),
@@ -38,7 +39,7 @@ pub fn run(
         "rounded_corner" => crate::engine::filters::rounded_corner(context),
         "shadow" => crate::engine::filters::shadow(context),
         "crop" => crate::engine::filters::crop(context),
-        "canvas_fit" => crate::engine::filters::canvas_fit(context),
+        "canvas_fit" => crate::engine::filters::canvas_fit(context, original),
         "film_frame" => crate::engine::filters::film_frame(context, resources),
         "glass_card" => crate::engine::filters::glass_card(context, resources),
         "solid_color" => crate::engine::generators::solid_color(context),

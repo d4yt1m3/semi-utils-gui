@@ -89,6 +89,14 @@ impl Resources {
             config_path: data_dir.join("config.ini"),
         }
     }
+
+    fn logo_path(&self, path: &str) -> PathBuf {
+        let candidate = self.logos_dir.join(path);
+        if candidate == self.logos_dir.join("DJI.jpg") && !candidate.exists() {
+            return self.logos_dir.join("DJI.png");
+        }
+        candidate
+    }
 }
 
 /// Receives the events of a batch.

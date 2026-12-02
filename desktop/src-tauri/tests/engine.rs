@@ -424,3 +424,30 @@ fn generate_v31_template_previews() {
     }
     let _ = std::fs::remove_file(&clean_path);
 }
+
+#[test]
+fn canvas_fit_blurs_the_original_without_the_foreground_footer() {
+    use semi_utils_desktop_lib::engine::{image::Img, pipeline::start_process};
+
+    let photo = Arc::new(Img::new(120, 80, [180, 30, 20, 255]));
+    let nodes = vec![
+        serde_json::json!({
+            "processor_name": "margin", "top_margin": 0, "left_margin": 0,
+            "right_margin": 0, "bottom_margin": 60, "color": "white"
+        }),
+        serde_json::json!({
+            "processor_name": "canvas_fit", "ratio": "3:4", "backdrop": "blur",
+            "padding_vh": 10, "blur_radius": 4
+        }),
+    ];
+    let output = start_process(nodes, None, None, Some(vec![photo]), None, None, &resources())
+        .expect("canvas fit");
+
+    let bottom = ((output.height - 1) * output.width * 4) as usize;
+    assert!(output.data[bottom] > 140);
+    assert!(output.data[bottom + 1] < 50, "white footer leaked into the blur");
+
+    let foreground_bottom = (output.height + 140) / 2 - 1;
+    let footer = ((foreground_bottom * output.width + output.width / 2) * 4) as usize;
+    assert_eq!(&output.data[footer..footer + 4], &[255, 255, 255, 255]);
+}

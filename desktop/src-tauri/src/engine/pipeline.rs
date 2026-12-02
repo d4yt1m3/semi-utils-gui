@@ -394,7 +394,7 @@ pub fn start_process(
             last_merger_idx = index as i64;
         }
 
-        crate::engine::processors::run(&name, context, resources)?;
+        crate::engine::processors::run(&name, context, resources, &all_buffer[0])?;
         output = context.get_buffer()?;
         all_buffer.push(output.clone());
         index += 1;
