@@ -24,6 +24,7 @@ tokio = { version = "1", features = ["sync", "time"] }
 log = "0.4"
 env_logger = "0.11"
 image = "0.25"
+fast_image_resize = "5"
 ab_glyph = "0.2"
 minijinja = { version = "3", features = ["builtins"] }
 rayon = "1"
@@ -33,7 +34,7 @@ kamadak-exif = "0.6"
 [profile.release]
 codegen-units = 1
 lto = true
-opt-level = "s"
+opt-level = 3
 strip = true
 
 # The test suite renders the built-in templates with a 50 megapixel photo,

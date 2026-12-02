@@ -9,10 +9,18 @@
 //! (`Image.paste(im, box, mask)` uses the alpha band of the mask and blends
 //! *all* bands, including the alpha band itself).
 
-use image::imageops::FilterType;
+use fast_image_resize::images::{Image as FirImage, ImageRef as FirImageRef};
+use fast_image_resize::{FilterType as FirFilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
 use image::{DynamicImage, RgbaImage};
+use rayon::prelude::*;
 
 use crate::engine::color::Rgba;
+
+/// Bit-exact `v / 255` for all `v <= 65025` without hardware division.
+#[inline(always)]
+fn div_255(v: u32) -> u8 {
+    ((v + 1 + (v >> 8)) >> 8) as u8
+}
 
 /// A simple 8 bit RGBA image.
 #[derive(Clone, Debug)]
@@ -26,9 +34,36 @@ pub struct Img {
 impl Img {
     /// Creates a new image filled with a single colour.
     pub fn new(width: u32, height: u32, color: Rgba) -> Img {
-        let mut data = Vec::with_capacity((width as usize) * (height as usize) * 4);
-        for _ in 0..(width as usize * height as usize) {
-            data.extend_from_slice(&color);
+        let len = (width as usize) * (height as usize) * 4;
+        if color == [0, 0, 0, 0] {
+            return Img {
+                width,
+                height,
+                data: vec![0u8; len],
+            };
+        }
+        if color[0] == color[1] && color[1] == color[2] && color[2] == color[3] {
+            return Img {
+                width,
+                height,
+                data: vec![color[0]; len],
+            };
+        }
+        let mut data = vec![0u8; len];
+        let row_bytes = (width as usize) * 4;
+        if row_bytes > 0 {
+            let mut template_row = Vec::with_capacity(row_bytes);
+            for _ in 0..width {
+                template_row.extend_from_slice(&color);
+            }
+            if len >= 262_144 {
+                data.par_chunks_exact_mut(row_bytes)
+                    .for_each(|row| row.copy_from_slice(&template_row));
+            } else {
+                for row in data.chunks_exact_mut(row_bytes) {
+                    row.copy_from_slice(&template_row);
+                }
+            }
         }
         Img {
             width,
@@ -94,44 +129,77 @@ impl Img {
 
     /// Flattens the image onto an opaque background (Pillow's `convert("RGB")`).
     pub fn flatten_rgb(&self, background: Rgba) -> Img {
-        let mut out = Img::new(self.width, self.height, background);
-        for (target, source) in out.data.chunks_exact_mut(4).zip(self.data.chunks_exact(4)) {
-            let alpha = source[3] as u32;
-            if alpha == 255 {
-                target.copy_from_slice(source);
-            } else if alpha > 0 {
-                for channel in 0..3 {
-                    let value = (source[channel] as u32 * alpha + background[channel] as u32 * (255 - alpha))
-                        / 255;
-                    target[channel] = value as u8;
-                }
-                target[3] = 255;
-            }
+        let len = (self.width as usize) * (self.height as usize) * 4;
+        let mut out_data = vec![0u8; len];
+        let row_bytes = (self.width as usize) * 4;
+        if row_bytes > 0 {
+            let bg0 = background[0] as u32;
+            let bg1 = background[1] as u32;
+            let bg2 = background[2] as u32;
+            out_data
+                .par_chunks_exact_mut(row_bytes)
+                .zip(self.data.par_chunks_exact(row_bytes))
+                .for_each(|(dst_row, src_row)| {
+                    for (target, source) in dst_row.chunks_exact_mut(4).zip(src_row.chunks_exact(4)) {
+                        let alpha = source[3] as u32;
+                        if alpha == 255 {
+                            target.copy_from_slice(source);
+                        } else if alpha == 0 {
+                            target[0] = background[0];
+                            target[1] = background[1];
+                            target[2] = background[2];
+                            target[3] = 255;
+                        } else {
+                            let inv = 255 - alpha;
+                            target[0] = div_255(source[0] as u32 * alpha + bg0 * inv);
+                            target[1] = div_255(source[1] as u32 * alpha + bg1 * inv);
+                            target[2] = div_255(source[2] as u32 * alpha + bg2 * inv);
+                            target[3] = 255;
+                        }
+                    }
+                });
         }
-        out
+        Img {
+            width: self.width,
+            height: self.height,
+            data: out_data,
+        }
     }
 
     /// Pastes `source` at `(x, y)` without a mask (the pixels are copied).
     pub fn paste(&mut self, source: &Img, x: i64, y: i64) {
-        let (width, height) = (self.width as i64, self.height as i64);
-        let (src_w, src_h) = (source.width as i64, source.height as i64);
+        let dst_w = self.width as i64;
+        let dst_h = self.height as i64;
+        let src_w = source.width as i64;
+        let src_h = source.height as i64;
 
-        for sy in 0..src_h {
-            let dy = y + sy;
-            if dy < 0 || dy >= height {
-                continue;
-            }
-            for sx in 0..src_w {
-                let dx = x + sx;
-                if dx < 0 || dx >= width {
-                    continue;
-                }
-                let src_index = ((sy as usize) * (source.width as usize) + sx as usize) * 4;
-                let dst_index = ((dy as usize) * (self.width as usize) + dx as usize) * 4;
-                self.data[dst_index..dst_index + 4]
-                    .copy_from_slice(&source.data[src_index..src_index + 4]);
-            }
+        let x0 = x.max(0);
+        let y0 = y.max(0);
+        let x1 = (x + src_w).min(dst_w);
+        let y1 = (y + src_h).min(dst_h);
+        if x0 >= x1 || y0 >= y1 {
+            return;
         }
+
+        let copy_w = (x1 - x0) as usize;
+        let copy_bytes = copy_w * 4;
+        let src_x_off = (x0 - x) as usize * 4;
+        let dst_x_off = x0 as usize * 4;
+        let dst_stride = self.width as usize * 4;
+        let src_stride = source.width as usize * 4;
+        let y0_usize = y0 as usize;
+        let y1_usize = y1 as usize;
+        let src_y_start = (y0 - y) as usize;
+
+        let dst_slice = &mut self.data[y0_usize * dst_stride..y1_usize * dst_stride];
+        dst_slice
+            .par_chunks_exact_mut(dst_stride)
+            .enumerate()
+            .for_each(|(row_idx, dst_row)| {
+                let src_row_off = (src_y_start + row_idx) * src_stride + src_x_off;
+                dst_row[dst_x_off..dst_x_off + copy_bytes]
+                    .copy_from_slice(&source.data[src_row_off..src_row_off + copy_bytes]);
+            });
     }
 
     /// Pastes `source` at `(x, y)` using the alpha band of `source` as the mask.
@@ -139,43 +207,58 @@ impl Img {
     /// This mirrors `Image.paste(im, box, mask=im)` of Pillow: the mask value
     /// `m` blends every band with `dst = (src * m + dst * (255 - m)) / 255`.
     pub fn paste_masked(&mut self, source: &Img, x: i64, y: i64) {
-        let (width, height) = (self.width as i64, self.height as i64);
-        let (src_w, src_h) = (source.width as i64, source.height as i64);
+        let dst_w = self.width as i64;
+        let dst_h = self.height as i64;
+        let src_w = source.width as i64;
+        let src_h = source.height as i64;
 
-        for sy in 0..src_h {
-            let dy = y + sy;
-            if dy < 0 || dy >= height {
-                continue;
-            }
-            for sx in 0..src_w {
-                let dx = x + sx;
-                if dx < 0 || dx >= width {
-                    continue;
-                }
-                let src_index = ((sy as usize) * (source.width as usize) + sx as usize) * 4;
-                let dst_index = ((dy as usize) * (self.width as usize) + dx as usize) * 4;
-
-                let mask = source.data[src_index + 3] as u32;
-                if mask == 0 {
-                    continue;
-                }
-                if mask == 255 {
-                    self.data[dst_index..dst_index + 4]
-                        .copy_from_slice(&source.data[src_index..src_index + 4]);
-                    continue;
-                }
-                for channel in 0..4 {
-                    let src = source.data[src_index + channel] as u32;
-                    let dst = self.data[dst_index + channel] as u32;
-                    self.data[dst_index + channel] =
-                        ((src * mask + dst * (255 - mask)) / 255) as u8;
-                }
-            }
+        let x0 = x.max(0);
+        let y0 = y.max(0);
+        let x1 = (x + src_w).min(dst_w);
+        let y1 = (y + src_h).min(dst_h);
+        if x0 >= x1 || y0 >= y1 {
+            return;
         }
+
+        let copy_w = (x1 - x0) as usize;
+        let copy_bytes = copy_w * 4;
+        let src_x_off = (x0 - x) as usize * 4;
+        let dst_x_off = x0 as usize * 4;
+        let dst_stride = self.width as usize * 4;
+        let src_stride = source.width as usize * 4;
+        let y0_usize = y0 as usize;
+        let y1_usize = y1 as usize;
+        let src_y_start = (y0 - y) as usize;
+
+        let dst_slice = &mut self.data[y0_usize * dst_stride..y1_usize * dst_stride];
+        dst_slice
+            .par_chunks_exact_mut(dst_stride)
+            .enumerate()
+            .for_each(|(row_idx, dst_row)| {
+                let src_row_off = (src_y_start + row_idx) * src_stride + src_x_off;
+                let src_span = &source.data[src_row_off..src_row_off + copy_bytes];
+                let dst_span = &mut dst_row[dst_x_off..dst_x_off + copy_bytes];
+                for (dst_px, src_px) in dst_span.chunks_exact_mut(4).zip(src_span.chunks_exact(4)) {
+                    let mask = src_px[3] as u32;
+                    if mask == 0 {
+                        continue;
+                    }
+                    if mask == 255 {
+                        dst_px.copy_from_slice(src_px);
+                        continue;
+                    }
+                    let inv = 255 - mask;
+                    dst_px[0] = div_255(src_px[0] as u32 * mask + dst_px[0] as u32 * inv);
+                    dst_px[1] = div_255(src_px[1] as u32 * mask + dst_px[1] as u32 * inv);
+                    dst_px[2] = div_255(src_px[2] as u32 * mask + dst_px[2] as u32 * inv);
+                    dst_px[3] = div_255(mask * mask + dst_px[3] as u32 * inv);
+                }
+            });
     }
 
     /// Crops the image (the rectangle is clipped to the image bounds).
-    pub fn crop(&self, left: i64, top: i64, right: i64, bottom: i64) -> Img {        let left = left.clamp(0, self.width as i64);
+    pub fn crop(&self, left: i64, top: i64, right: i64, bottom: i64) -> Img {
+        let left = left.clamp(0, self.width as i64);
         let top = top.clamp(0, self.height as i64);
         let right = right.clamp(left, self.width as i64);
         let bottom = bottom.clamp(top, self.height as i64);
@@ -183,16 +266,22 @@ impl Img {
         let width = (right - left) as u32;
         let height = (bottom - top) as u32;
         let mut out = Img::new(width, height, [0, 0, 0, 0]);
-
-        for y in 0..height {
-            let src_y = (top + y as i64) as usize * self.width as usize;
-            let dst_y = y as usize * width as usize;
-            for x in 0..width as usize {
-                let src = (src_y + left as usize + x) * 4;
-                let dst = (dst_y + x) * 4;
-                out.data[dst..dst + 4].copy_from_slice(&self.data[src..src + 4]);
-            }
+        if width == 0 || height == 0 {
+            return out;
         }
+
+        let dst_stride = width as usize * 4;
+        let src_stride = self.width as usize * 4;
+        let left_bytes = left as usize * 4;
+        let top_usize = top as usize;
+
+        out.data
+            .par_chunks_exact_mut(dst_stride)
+            .enumerate()
+            .for_each(|(y, dst_row)| {
+                let src_off = (top_usize + y) * src_stride + left_bytes;
+                dst_row.copy_from_slice(&self.data[src_off..src_off + dst_stride]);
+            });
         out
     }
 
@@ -204,26 +293,14 @@ impl Img {
         let width = (right - left).max(0) as u32;
         let height = (bottom - top).max(0) as u32;
         let mut out = Img::new(width, height, [0, 0, 0, 0]);
-
-        for y in 0..height as i64 {
-            let source_y = top + y;
-            if source_y < 0 || source_y >= self.height as i64 {
-                continue;
-            }
-            for x in 0..width as i64 {
-                let source_x = left + x;
-                if source_x < 0 || source_x >= self.width as i64 {
-                    continue;
-                }
-                let src = ((source_y as usize) * (self.width as usize) + source_x as usize) * 4;
-                let dst = ((y as usize) * (width as usize) + x as usize) * 4;
-                out.data[dst..dst + 4].copy_from_slice(&self.data[src..src + 4]);
-            }
+        if width == 0 || height == 0 {
+            return out;
         }
+        out.paste(self, -left, -top);
         out
     }
 
-    /// Resizes the image with a Lanczos-3 filter (Pillow's `LANCZOS`).
+    /// Resizes the image with SIMD-accelerated Lanczos-3 (`fast_image_resize`).
     pub fn resize(&self, width: u32, height: u32) -> Img {
         if width == 0 || height == 0 {
             return Img::new(0, 0, [0, 0, 0, 0]);
@@ -231,20 +308,57 @@ impl Img {
         if width == self.width && height == self.height {
             return self.clone();
         }
-        let resized = image::imageops::resize(&self.to_rgba8(), width, height, FilterType::Lanczos3);
-        Img::from_rgba8(resized)
+        let src = FirImageRef::new(self.width, self.height, &self.data, PixelType::U8x4)
+            .expect("source buffer matches dimensions");
+        let mut dst = FirImage::new(width, height, PixelType::U8x4);
+        let mut resizer = Resizer::new();
+        let options = ResizeOptions::new()
+            .resize_alg(ResizeAlg::Convolution(FirFilterType::Lanczos3));
+        resizer
+            .resize(&src, &mut dst, &options)
+            .expect("fast_image_resize U8x4 resize succeeds");
+        Img {
+            width,
+            height,
+            data: dst.into_vec(),
+        }
     }
 
-    /// Swaps the axes of the image.
+    /// Swaps the axes of the image using cache-blocked parallel tiles.
     pub fn transpose(&self) -> Img {
+        let w = self.width as usize;
+        let h = self.height as usize;
         let mut out = Img::new(self.height, self.width, [0, 0, 0, 0]);
-        for y in 0..self.height as usize {
-            for x in 0..self.width as usize {
-                let src = (y * self.width as usize + x) * 4;
-                let dst = (x * self.height as usize + y) * 4;
-                out.data[dst..dst + 4].copy_from_slice(&self.data[src..src + 4]);
-            }
+        if w == 0 || h == 0 {
+            return out;
         }
+
+        const TILE: usize = 32;
+        let dst_stride = h * 4;
+        let src_stride = w * 4;
+
+        // Partition output rows (each corresponding to an x-band of the source) across rayon threads.
+        out.data
+            .par_chunks_mut(TILE * dst_stride)
+            .enumerate()
+            .for_each(|(tx, dst_band)| {
+                let x0 = tx * TILE;
+                let x_count = (w - x0).min(TILE);
+                for y0 in (0..h).step_by(TILE) {
+                    let y_count = (h - y0).min(TILE);
+                    for dy in 0..y_count {
+                        let sy = y0 + dy;
+                        let src_row_off = sy * src_stride;
+                        for dx in 0..x_count {
+                            let sx = x0 + dx;
+                            let src_idx = src_row_off + sx * 4;
+                            let dst_idx = dx * dst_stride + sy * 4;
+                            dst_band[dst_idx..dst_idx + 4]
+                                .copy_from_slice(&self.data[src_idx..src_idx + 4]);
+                        }
+                    }
+                }
+            });
         out
     }
 
@@ -252,26 +366,33 @@ impl Img {
     ///
     /// Pillow approximates a Gaussian with three successive box filters; this
     /// implementation follows the very same algorithm (including the fixed
-    /// point arithmetic) so that the result is bit-for-bit comparable while
-    /// staying `O(1)` per pixel — a 4K image can be blurred in a fraction of
-    /// a second even with a huge radius.
+    /// point arithmetic) in parallel across CPU cores with double-buffering so
+    /// that the result is bit-for-bit identical to Pillow while running at
+    /// multi-core native speed.
     pub fn gaussian_blur(&self, radius: f32) -> Img {
-        if radius <= 0.0 {
+        if radius <= 0.0 || self.width == 0 || self.height == 0 {
             return self.clone();
         }
 
         let float_radius = gaussian_blur_radius(radius, 3);
 
-        let mut horizontal = self.clone();
-        for _ in 0..3 {
-            horizontal = horizontal_box_blur(&horizontal, float_radius);
-        }
+        // 3 horizontal passes using ping-pong buffers (1 allocation instead of 4)
+        let mut buf_a = self.clone();
+        let mut buf_b = Img::new(self.width, self.height, [0, 0, 0, 0]);
+        horizontal_box_blur_into(&buf_a, &mut buf_b, float_radius);
+        horizontal_box_blur_into(&buf_b, &mut buf_a, float_radius);
+        horizontal_box_blur_into(&buf_a, &mut buf_b, float_radius);
+        drop(buf_a);
 
-        let mut vertical = horizontal.transpose();
-        for _ in 0..3 {
-            vertical = horizontal_box_blur(&vertical, float_radius);
-        }
-        vertical.transpose()
+        // Transpose, 3 vertical passes using ping-pong buffers, transpose back
+        let mut v_a = buf_b.transpose();
+        drop(buf_b);
+        let mut v_b = Img::new(v_a.width, v_a.height, [0, 0, 0, 0]);
+        horizontal_box_blur_into(&v_a, &mut v_b, float_radius);
+        horizontal_box_blur_into(&v_b, &mut v_a, float_radius);
+        horizontal_box_blur_into(&v_a, &mut v_b, float_radius);
+        drop(v_a);
+        v_b.transpose()
     }
 
     /// Computes the bounding box of the pixels that differ from the background.
@@ -411,8 +532,8 @@ fn gaussian_blur_radius(radius: f32, passes: u32) -> f32 {
     l + a
 }
 
-/// One horizontal box blur pass (Pillow's `ImagingHorizontalBoxBlur`).
-fn horizontal_box_blur(image: &Img, float_radius: f32) -> Img {
+/// One horizontal box blur pass (Pillow's `ImagingHorizontalBoxBlur`), parallelized across rows.
+fn horizontal_box_blur_into(image: &Img, out: &mut Img, float_radius: f32) {
     let radius = float_radius as i64;
     let ww = ((1u64 << 24) as f64 / (float_radius as f64 * 2.0 + 1.0)) as u32;
     let core = (radius as u32).wrapping_mul(2).wrapping_add(1).wrapping_mul(ww);
@@ -421,26 +542,27 @@ fn horizontal_box_blur(image: &Img, float_radius: f32) -> Img {
     let edge_a = (radius + 1).min(image.width as i64);
     let edge_b = ((image.width as i64) - radius - 1).max(0);
 
-    let mut out = Img::new(image.width, image.height, [0, 0, 0, 0]);
     let last_x = image.width as i64 - 1;
-
-    for y in 0..image.height as usize {
-        let line_in = &image.data[y * image.width as usize * 4..][..image.width as usize * 4];
-        let mut scratch = vec![0u8; line_in.len()];
-        line_box_blur(
-            &mut scratch,
-            line_in,
-            last_x,
-            radius,
-            edge_a,
-            edge_b,
-            ww,
-            fw,
-        );
-        out.data[y * image.width as usize * 4..][..image.width as usize * 4].copy_from_slice(&scratch);
+    let row_bytes = image.width as usize * 4;
+    if row_bytes == 0 {
+        return;
     }
 
-    out
+    out.data
+        .par_chunks_exact_mut(row_bytes)
+        .zip(image.data.par_chunks_exact(row_bytes))
+        .for_each(|(line_out, line_in)| {
+            line_box_blur(
+                line_out,
+                line_in,
+                last_x,
+                radius,
+                edge_a,
+                edge_b,
+                ww,
+                fw,
+            );
+        });
 }
 
 /// Blurs a single line of RGBA pixels.
