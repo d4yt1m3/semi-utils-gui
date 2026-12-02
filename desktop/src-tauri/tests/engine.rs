@@ -388,5 +388,22 @@ fn generate_v31_template_previews() {
         std::fs::copy(&rendered, &dest).unwrap();
         println!("Generated {} ({}x{}) -> {}", name, w, h, dest.display());
     }
+
+    let brand_pairs = [
+        ("尼康专用背景模糊", "nikon_blur.jpeg", "NIKON CORPORATION", "NIKON Z 7_2"),
+        ("索尼专用背景模糊", "sony_blur.jpeg", "SONY", "ILCE-7M4"),
+        ("富士专用背景模糊", "fuji_blur.jpeg", "FUJIFILM", "X-T5"),
+    ];
+    for (name, file, make, model) in brand_pairs {
+        let mut ov = demo_overrides.clone();
+        ov["exif_overrides"]["Make"] = serde_json::json!(make);
+        ov["exif_overrides"]["CameraModelName"] = serde_json::json!(model);
+        let (rendered, w, h) = engine
+            .render_preview(&clean_path, Some(name), None, Some(&ov), 960, 88)
+            .unwrap_or_else(|err| panic!("failed {name}: {err}"));
+        let dest = previews_dir.join(file);
+        std::fs::copy(&rendered, &dest).unwrap();
+        println!("Generated {} ({}x{}) -> {}", name, w, h, dest.display());
+    }
     let _ = std::fs::remove_file(&clean_path);
 }

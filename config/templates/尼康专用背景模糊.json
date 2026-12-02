@@ -11,7 +11,7 @@
   {
     "text_segments": [
       {
-        "text": "{{ (exif.CameraModelName|default('')).partition('Z')[0] }}",
+        "text": "{{ (exif.CameraModelName or exif.Model|default('NIKON'))|replace('_', ' ') }}",
         "color": "white",
         "font_path": "AlibabaPuHuiTi-2-85-Bold.otf",
         "is_bold": true,
@@ -22,13 +22,6 @@
         "image_path": "nikon_z.png",
         "color": "red",
         "font_path": "SpecialAlphabets P04 Regular.otf",
-        "is_bold": true,
-        "trim": true
-      },
-      {
-        "text": "{{ (exif.CameraModelName|default('')).partition('Z')[2]|replace('_', '') }}",
-        "color": "white",
-        "font_path": "AlibabaPuHuiTi-2-85-Bold.otf",
         "is_bold": true,
         "trim": true
       }
