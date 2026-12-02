@@ -7,6 +7,8 @@
 //! of the previous steps (`0` is the input image, `k` is the output of the
 //! `k - 1`th node).
 
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{Map, Value as Json};
@@ -17,12 +19,17 @@ use crate::engine::Resources;
 /// A list of images.
 pub type Buffer = Vec<Arc<Img>>;
 
+/// Per-pipeline cache of decoded input images (avoids re-decoding the same 45MP
+/// JPEG when a blur background node references `buffer_path: ["{{file_path}}"]`).
+type DecodeCache = Arc<std::sync::Mutex<HashMap<PathBuf, Arc<Img>>>>;
+
 /// The state of a single processing step.
 #[derive(Debug, Clone, Default)]
 pub struct PipelineContext {
     config: Map<String, Json>,
     buffer: Buffer,
     buffer_loaded: bool,
+    decode_cache: Option<DecodeCache>,
 }
 
 impl PipelineContext {
@@ -32,7 +39,12 @@ impl PipelineContext {
             config,
             buffer: Vec::new(),
             buffer_loaded: false,
+            decode_cache: None,
         }
+    }
+
+    fn set_decode_cache(&mut self, cache: DecodeCache) {
+        self.decode_cache = Some(cache);
     }
 
     /// Reads a value (`None` when the key is missing or the value is `null`).
@@ -138,14 +150,30 @@ impl PipelineContext {
 
     /// Returns the images of the node.
     ///
-    /// When the node references files (`buffer_path`) they are loaded lazily.
+    /// When the node references files (`buffer_path`) they are loaded lazily
+    /// (with per-pipeline deduplication so the same 45MP input photo is never
+    /// decoded twice from disk).
     pub fn get_buffer(&mut self) -> Result<Buffer, String> {
         if !self.buffer_loaded {
             if let Some(paths) = self.buffer_paths() {
                 let mut buffer: Buffer = Vec::new();
                 for path in paths {
-                    let image = crate::engine::io::load_image(std::path::Path::new(&path))?;
-                    buffer.push(Arc::new(image));
+                    let key = std::fs::canonicalize(&path).unwrap_or_else(|_| PathBuf::from(&path));
+                    let cached = self.decode_cache.as_ref().and_then(|c| {
+                        c.lock().ok().and_then(|map| map.get(&key).cloned())
+                    });
+                    let img = if let Some(hit) = cached {
+                        hit
+                    } else {
+                        let loaded = Arc::new(crate::engine::io::load_image(std::path::Path::new(&path))?);
+                        if let Some(c) = &self.decode_cache {
+                            if let Ok(mut map) = c.lock() {
+                                map.insert(key, Arc::clone(&loaded));
+                            }
+                        }
+                        loaded
+                    };
+                    buffer.push(img);
                 }
                 self.buffer = buffer;
                 self.buffer_loaded = true;
@@ -193,11 +221,14 @@ pub fn start_process(
         return Err("模板没有定义任何处理器".to_string());
     }
 
+    let decode_cache: DecodeCache = Arc::new(std::sync::Mutex::new(HashMap::new()));
     let mut contexts: Vec<PipelineContext> = nodes
         .iter()
         .map(|node| {
             let config = node.as_object().cloned().unwrap_or_default();
-            PipelineContext::new(config)
+            let mut ctx = PipelineContext::new(config);
+            ctx.set_decode_cache(Arc::clone(&decode_cache));
+            ctx
         })
         .collect();
 
@@ -277,7 +308,11 @@ pub fn start_process(
         log::info!("已生成新图片: {path}");
     }
 
-    Ok((*result).clone())
+    // Drop pipeline references so we can unwrap the final 92MP image with zero copy!
+    drop(output);
+    drop(all_buffer);
+    drop(contexts);
+    Ok(Arc::try_unwrap(result).unwrap_or_else(|arc| (*arc).clone()))
 }
 
 /// Parses the `select` value of a node.

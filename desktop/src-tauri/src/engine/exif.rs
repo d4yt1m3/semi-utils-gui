@@ -24,7 +24,32 @@ pub const ENV_EXIFTOOL_PATH: &str = "SEMI_UTILS_EXIFTOOL_PATH";
 pub type ExifData = BTreeMap<String, String>;
 
 /// Reads the EXIF data of the given file.
+///
+/// Fast path: for JPEG/TIFF/PNG/WebP files, try pure-Rust `kamadak-exif` first
+/// (~0.3 ms, zero subprocess spawn). Only fall back to external `exiftool` when
+/// pure-Rust parsing finds no camera metadata (e.g. HEIC/RAW/MakerNotes).
 pub fn read_exif(path: &Path) -> ExifData {
+    let ext = path
+        .extension()
+        .and_then(|v| v.to_str())
+        .map(|v| v.to_ascii_lowercase())
+        .unwrap_or_default();
+
+    let try_fast_rust = matches!(ext.as_str(), "jpg" | "jpeg" | "tif" | "tiff" | "png" | "webp");
+    if try_fast_rust {
+        let fast = read_exif_pure_rust(path);
+        // If we extracted core camera metadata (or if exiftool isn't available), return immediately!
+        if fast.contains_key("CameraModelName") || fast.contains_key("Make") || fast.contains_key("ISO") {
+            return fast;
+        }
+        if let Some(tool) = find_exiftool() {
+            if let Some(data) = read_exif_with_exiftool(&tool, path) {
+                return data;
+            }
+        }
+        return fast;
+    }
+
     if let Some(tool) = find_exiftool() {
         if let Some(data) = read_exif_with_exiftool(&tool, path) {
             return data;

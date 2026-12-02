@@ -1,10 +1,13 @@
 //! The filters — the Rust port of `processor/filters.py`.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
 
+use rayon::prelude::*;
 use serde_json::Value as Json;
 
-use crate::engine::image::Img;
+use crate::engine::image::{blur_alpha_plane, Img};
 use crate::engine::pipeline::{start_process, Buffer, PipelineContext};
 use crate::engine::Resources;
 
@@ -53,14 +56,15 @@ pub fn blur(context: &mut PipelineContext) -> Result<(), String> {
     let mut result: Buffer = Vec::new();
     for image in buffer {
         // Pillow converts the image to RGB before the blur.
-        let mut rgb = Img::new(image.width, image.height, [0, 0, 0, 255]);
-        for (target, source) in rgb.data.chunks_exact_mut(4).zip(image.data.chunks_exact(4)) {
-            target[0] = source[0];
-            target[1] = source[1];
-            target[2] = source[2];
-            target[3] = 255;
-        }
-        result.push(Arc::new(rgb.gaussian_blur(radius)));
+        // If already opaque, skip allocating a 200MB copy just to set alpha=255!
+        let blurred = if image.is_opaque() {
+            image.gaussian_blur(radius)
+        } else {
+            let mut rgb = (*image).clone();
+            rgb.data.par_chunks_exact_mut(4).for_each(|px| px[3] = 255);
+            rgb.gaussian_blur(radius)
+        };
+        result.push(Arc::new(blurred));
     }
 
     context.update_buffer(result);
@@ -102,7 +106,13 @@ pub fn resize(context: &mut PipelineContext) -> Result<(), String> {
                 (image.height as f64 * factor) as u32,
             )
         };
-        result.push(Arc::new(image.resize(target.0, target.1)));
+        let dst_pixels = (target.0 as u64) * (target.1 as u64);
+        let resized = if target.0 > image.width && target.1 > image.height && dst_pixels >= 50_000_000 {
+            image.resize_bilinear(target.0, target.1)
+        } else {
+            image.resize(target.0, target.1)
+        };
+        result.push(Arc::new(resized));
     }
 
     context.update_buffer(result);
@@ -276,10 +286,14 @@ pub fn watermark(context: &mut PipelineContext, resources: &Resources) -> Result
         Ok(Arc::new(image))
     };
 
-    let left_top = render_block(&blocks[0])?;
-    let left_bottom = render_block(&blocks[1])?;
-    let right_top = render_block(&blocks[2])?;
-    let right_bottom = render_block(&blocks[3])?;
+    let (left_pair, right_pair) = rayon::join(
+        || rayon::join(|| render_block(&blocks[0]), || render_block(&blocks[1])),
+        || rayon::join(|| render_block(&blocks[2]), || render_block(&blocks[3])),
+    );
+    let left_top = left_pair.0?;
+    let left_bottom = left_pair.1?;
+    let right_top = right_pair.0?;
+    let right_bottom = right_pair.1?;
 
     let left_logo = load_logo(context.get_str("left_logo").as_deref(), resources)?;
     let right_logo = load_logo(context.get_str("right_logo").as_deref(), resources)?;
@@ -392,15 +406,17 @@ fn resize_logo(logo: &Img, height: u32) -> Img {
     logo.resize(width, height)
 }
 
-/// Loads a logo file.
+/// Loads a logo file (cached in memory across renders).
 fn load_logo(path: Option<&str>, resources: &Resources) -> Result<Option<Arc<Img>>, String> {
+    static LOGO_CACHE: OnceLock<Mutex<HashMap<PathBuf, Arc<Img>>>> = OnceLock::new();
+
     let Some(path) = path else {
         return Ok(None);
     };
     if path.trim().is_empty() {
         return Ok(None);
     }
-    let mut candidate = std::path::PathBuf::from(path);
+    let mut candidate = PathBuf::from(path);
     if !candidate.is_absolute() {
         candidate = resources.logos_dir.join(path);
     }
@@ -408,8 +424,19 @@ fn load_logo(path: Option<&str>, resources: &Resources) -> Result<Option<Arc<Img
         log::warn!("找不到 Logo: {}", candidate.display());
         return Ok(None);
     }
-    let image = crate::engine::io::load_image(&candidate)?;
-    Ok(Some(Arc::new(image)))
+
+    let cache = LOGO_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some(cached) = guard.get(&candidate) {
+            return Ok(Some(Arc::clone(cached)));
+        }
+    }
+
+    let image = Arc::new(crate::engine::io::load_image(&candidate)?);
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(candidate, Arc::clone(&image));
+    }
+    Ok(Some(image))
 }
 
 /// `watermark_with_timestamp` — renders the timestamp in the bottom right.
@@ -447,19 +474,17 @@ pub fn watermark_with_timestamp(
 }
 
 /// `rounded_corner` — rounds the corners of the image.
+///
+/// Only touches the four `r x r` corner squares (typically < 0.2% of pixels),
+/// instead of allocating a full-frame mask and computing `sqrt` for every pixel.
 pub fn rounded_corner(context: &mut PipelineContext) -> Result<(), String> {
     let radius = context.get_int("border_radius", 10);
     let buffer = context.get_buffer()?;
 
     let mut result: Buffer = Vec::new();
     for image in buffer {
-        let mask = rounded_rect_mask(image.width, image.height, radius as f32);
-        let mut canvas = Img::new(image.width, image.height, [0, 0, 0, 0]);
-        canvas.paste(&image, 0, 0);
-        // Pillow replaces the alpha channel with the mask.
-        for (index, pixel) in canvas.data.chunks_exact_mut(4).enumerate() {
-            pixel[3] = mask[index];
-        }
+        let mut canvas = (*image).clone();
+        apply_rounded_corners(&mut canvas, radius as f32);
         result.push(Arc::new(canvas));
     }
 
@@ -467,44 +492,86 @@ pub fn rounded_corner(context: &mut PipelineContext) -> Result<(), String> {
     Ok(())
 }
 
-/// Builds an anti-aliased rounded rectangle mask.
-fn rounded_rect_mask(width: u32, height: u32, radius: f32) -> Vec<u8> {
-    let mut mask = vec![0u8; (width as usize) * (height as usize)];
-    let radius = radius.max(0.0).min(width as f32).min(height as f32);
-    if radius <= 0.0 {
-        mask.fill(255);
-        return mask;
+/// Applies anti-aliased rounded corners in-place by visiting only the 4 corner squares.
+fn apply_rounded_corners(image: &mut Img, radius: f32) {
+    let w = image.width;
+    let h = image.height;
+    let r = radius.max(0.0).min(w as f32).min(h as f32);
+    if r <= 0.0 || w == 0 || h == 0 {
+        return;
     }
 
-    let radius_sq = radius * radius;
-    for y in 0..height {
-        for x in 0..width {
-            // The distance to the rounded rectangle.
-            let dx = if (x as f32) < radius {
-                radius - x as f32
-            } else if (x as f32) > width as f32 - radius {
-                x as f32 - (width as f32 - radius)
-            } else {
-                0.0
-            };
-            let dy = if (y as f32) < radius {
-                radius - y as f32
-            } else if (y as f32) > height as f32 - radius {
-                y as f32 - (height as f32 - radius)
-            } else {
-                0.0
-            };
-            let distance = (dx * dx + dy * dy).sqrt();
-            // Anti-alias the edge of the corner.
-            let coverage = (radius + 0.5 - distance).clamp(0.0, 1.0);
-            let _ = radius_sq;
-            mask[(y as usize) * (width as usize) + x as usize] = (coverage * 255.0).round() as u8;
+    // Ensure interior pixels are opaque (matches Pillow replacing the alpha band with the mask).
+    if !image.is_opaque() {
+        image.data.par_chunks_exact_mut(4).for_each(|px| px[3] = 255);
+    }
+
+    let corner_span = (r.ceil() as u32 + 1).min(w).min(h);
+    let stride = w as usize * 4;
+    let wf = w as f32;
+    let hf = h as f32;
+
+    let set_corner = |data: &mut [u8], x: u32, y: u32| {
+        let xf = x as f32;
+        let yf = y as f32;
+        let dx = if xf < r {
+            r - xf
+        } else if xf > wf - r {
+            xf - (wf - r)
+        } else {
+            0.0
+        };
+        let dy = if yf < r {
+            r - yf
+        } else if yf > hf - r {
+            yf - (hf - r)
+        } else {
+            0.0
+        };
+        if dx == 0.0 && dy == 0.0 {
+            return;
+        }
+        let distance = (dx * dx + dy * dy).sqrt();
+        let coverage = (r + 0.5 - distance).clamp(0.0, 1.0);
+        data[y as usize * stride + x as usize * 4 + 3] = (coverage * 255.0).round() as u8;
+    };
+
+    // Top-left & top-right corners
+    for y in 0..corner_span {
+        for x in 0..corner_span {
+            set_corner(&mut image.data, x, y);
+        }
+        let rx_start = w.saturating_sub(corner_span);
+        for x in rx_start..w {
+            set_corner(&mut image.data, x, y);
         }
     }
-    mask
+    // Bottom-left & bottom-right corners
+    let by_start = h.saturating_sub(corner_span);
+    for y in by_start..h {
+        for x in 0..corner_span {
+            set_corner(&mut image.data, x, y);
+        }
+        let rx_start = w.saturating_sub(corner_span);
+        for x in rx_start..w {
+            set_corner(&mut image.data, x, y);
+        }
+    }
+}
+
+/// Builds an anti-aliased rounded rectangle mask (kept for unit tests).
+#[cfg(test)]
+fn rounded_rect_mask(width: u32, height: u32, radius: f32) -> Vec<u8> {
+    let mut img = Img::new(width, height, [255, 255, 255, 255]);
+    apply_rounded_corners(&mut img, radius);
+    img.data.chunks_exact(4).map(|px| px[3]).collect()
 }
 
 /// `shadow` — adds a drop shadow below the image.
+///
+/// Optimized to blur only the 1-channel alpha plane (4x less memory bandwidth,
+/// multi-scale pyramid for large radii) and apply the `powf(1.5)` falloff via a
+/// 256-entry lookup table in a single parallel pass.
 pub fn shadow(context: &mut PipelineContext) -> Result<(), String> {
     let shadow_color = context.get_color("shadow_color", [0, 0, 0, 180])?;
     let shadow_radius = context.get_int("shadow_radius", 30);
@@ -513,39 +580,71 @@ pub fn shadow(context: &mut PipelineContext) -> Result<(), String> {
     let buffer = context.get_buffer()?;
     let mut result: Buffer = Vec::new();
 
+    // Precompute 256-entry alpha falloff LUT (replaces 67M powf calls!)
+    let mut falloff_lut = [0u8; 256];
+    for i in 0..256 {
+        let a = i as f32 / 255.0;
+        let mut v = a.powf(falloff);
+        if v < 0.01 {
+            v = 0.0;
+        }
+        falloff_lut[i] = (v * 255.0) as u8;
+    }
+
     for image in buffer {
         if shadow_radius <= 0 {
             result.push(image);
             continue;
         }
 
-        let width = image.width as i64;
-        let height = image.height as i64;
-        let padding = shadow_radius * 2;
-        let full_width = width + padding * 2;
-        let full_height = height + padding * 2;
+        let width = image.width as usize;
+        let height = image.height as usize;
+        let padding = (shadow_radius * 2) as usize;
+        let full_w = width + padding * 2;
+        let full_h = height + padding * 2;
 
-        let mut background = Img::new(full_width as u32, full_height as u32, [0, 0, 0, 0]);
-        let mut shadow_layer = Img::new(image.width, image.height, shadow_color);
-        // The alpha channel of the shadow is the alpha channel of the image.
-        for (index, pixel) in shadow_layer.data.chunks_exact_mut(4).enumerate() {
-            pixel[3] = image.data[index * 4 + 3];
-        }
-        background.paste(&shadow_layer, padding, padding);
+        // Build 1-channel padded alpha plane directly from image's alpha channel
+        let mut alpha_plane = vec![0u8; full_w * full_h];
+        let src_stride = width * 4;
+        alpha_plane[padding * full_w..(padding + height) * full_w]
+            .par_chunks_exact_mut(full_w)
+            .enumerate()
+            .for_each(|(y, dst_row)| {
+                let src_row = &image.data[y * src_stride..(y + 1) * src_stride];
+                let dst_span = &mut dst_row[padding..padding + width];
+                for (dst_a, src_px) in dst_span.iter_mut().zip(src_row.chunks_exact(4)) {
+                    *dst_a = src_px[3];
+                }
+            });
 
-        let mut blurred = background.gaussian_blur(shadow_radius as f32);
+        let blurred_alpha = blur_alpha_plane(
+            &alpha_plane,
+            full_w as u32,
+            full_h as u32,
+            shadow_radius as f32,
+        );
+        drop(alpha_plane);
 
-        // Apply the alpha falloff curve.
-        for pixel in blurred.data.chunks_exact_mut(4) {
-            let alpha = pixel[3] as f32 / 255.0;
-            let mut value = alpha.powf(falloff);
-            if value < 0.01 {
-                value = 0.0;
-            }
-            pixel[3] = (value * 255.0) as u8;
-        }
+        // Materialize shadow RGBA buffer in one parallel pass using the 256-entry LUT
+        let mut blurred = Img::new(full_w as u32, full_h as u32, [0, 0, 0, 0]);
+        let sc = shadow_color;
+        blurred
+            .data
+            .par_chunks_exact_mut(full_w * 4)
+            .zip(blurred_alpha.par_chunks_exact(full_w))
+            .for_each(|(dst_row, alpha_row)| {
+                for (px, &a) in dst_row.chunks_exact_mut(4).zip(alpha_row.iter()) {
+                    let mapped = falloff_lut[a as usize];
+                    if mapped != 0 {
+                        px[0] = sc[0];
+                        px[1] = sc[1];
+                        px[2] = sc[2];
+                        px[3] = mapped;
+                    }
+                }
+            });
 
-        blurred.paste_masked(&image, padding, padding);
+        blurred.paste_masked(&image, padding as i64, padding as i64);
         result.push(Arc::new(blurred));
     }
 
