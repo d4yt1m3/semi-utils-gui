@@ -346,14 +346,14 @@ pub async fn pick_postcard_emblem(app: AppHandle, engine: State<'_, Arc<Engine>>
     tauri::async_runtime::spawn_blocking(move || {
         let selected = app.dialog().file()
             .add_filter("PNG 或 JPEG 图片", &["png", "jpg", "jpeg"])
-            .set_title("导入校徽")
+            .set_title("导入标志")
             .blocking_pick_file()
             .and_then(|file| file.into_path().ok());
         let Some(path) = selected else { return Ok(None) };
         crate::engine::postcard::import_emblem(&dir, &path).map(Some)
     })
     .await
-    .map_err(|err| format!("导入校徽失败: {err}"))?
+    .map_err(|err| format!("导入标志失败: {err}"))?
 }
 
 /// Returns the absolute path of the PNG of a signature.

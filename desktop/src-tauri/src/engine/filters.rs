@@ -257,7 +257,11 @@ pub fn watermark(context: &mut PipelineContext, resources: &Resources) -> Result
     let left_margin = context.get_int("left_margin", 0);
     let right_margin = context.get_int("right_margin", 0);
     let top_margin = context.get_int("top_margin", 0);
-    let bottom_margin = context.get_int("bottom_margin", (image.height as f64 * 0.12) as i64);
+    // The footer is a horizontal band: its height has to follow the shorter
+    // side of the photo, otherwise it swallows a portrait photo from the
+    // bottom and the logo inside it grows out of proportion.
+    let short_side = image.width.min(image.height) as f64;
+    let bottom_margin = context.get_int("bottom_margin", (short_side * 0.12) as i64);
     let middle_spacing = context.get_int("middle_spacing", (bottom_margin as f64 * 0.05) as i64);
     let right_alignment = get_alignment(context, "right_alignment", Alignment::End);
 
@@ -332,22 +336,6 @@ pub fn watermark(context: &mut PipelineContext, resources: &Resources) -> Result
         }
     }
 
-    // The logo in the middle.
-    if let Some(mut logo) = center_logo {
-        let logo_height = if center_logo_height != 0 {
-            center_logo_height
-        } else {
-            canvas_height - footer_start_y
-        };
-        if logo_height > 0 {
-            let resized = crate::engine::filters::resize_logo(&logo, logo_height as u32);
-            logo = Arc::new(resized);
-            let center_x = (canvas.width as i64 - logo.width as i64) / 2;
-            let center_y = footer_start_y + ((canvas.height as i64 - footer_start_y) - logo.height as i64) / 2;
-            canvas.paste_masked(&logo, center_x, center_y);
-        }
-    }
-
     // The text blocks.
     let elem_height = (left_top.height as i64 + left_bottom.height as i64)
         .max(right_top.height as i64 + right_bottom.height as i64)
@@ -371,6 +359,40 @@ pub fn watermark(context: &mut PipelineContext, resources: &Resources) -> Result
         rb_x = rt_x.min(rb_x);
     }
 
+    // The free space between the two text blocks. The logo has to fit into
+    // it: a narrow (portrait) photo leaves less room than the footer would
+    // like to use, and the logo would otherwise cover the text.
+    let left_edge = l_x + left_top.width.max(left_bottom.width) as i64;
+    let right_edge = rt_x.min(rb_x);
+    let gap = (right_edge - left_edge).max(0);
+    // The logo keeps a spacing to the text on both sides.
+    let logo_gap = (gap - 2 * common_spacing).max(0);
+
+    // The logo in the middle.
+    if let Some(mut logo) = center_logo {
+        let logo_height = if center_logo_height != 0 {
+            center_logo_height
+        } else {
+            canvas_height - footer_start_y
+        };
+        if logo_height > 0 && logo_gap > 0 {
+            let resized = crate::engine::filters::resize_logo(&logo, logo_height as u32);
+            // Shrink the logo when the text blocks leave too little room.
+            let resized = if resized.width as i64 > logo_gap {
+                let height = ((logo_height as f64) * logo_gap as f64 / resized.width as f64)
+                    .round()
+                    .max(1.0) as u32;
+                crate::engine::filters::resize_logo(&logo, height)
+            } else {
+                resized
+            };
+            logo = Arc::new(resized);
+            let x = left_edge + common_spacing + (logo_gap - logo.width as i64) / 2;
+            let center_y = footer_start_y + ((canvas.height as i64 - footer_start_y) - logo.height as i64) / 2;
+            canvas.paste_masked(&logo, x, center_y);
+        }
+    }
+
     canvas.paste_masked(&left_top, l_x, lt_y);
     canvas.paste_masked(&left_bottom, l_x, lb_y);
     canvas.paste_masked(&right_top, rt_x, rt_y);
@@ -378,18 +400,22 @@ pub fn watermark(context: &mut PipelineContext, resources: &Resources) -> Result
 
     // The logo on the right.
     if let Some(mut logo) = right_logo {
-        let logo_size = elem_height;
+        let delimiter_width = delimiter_width.max(1) as u32;
+        let delimiter_x = canvas_width
+            - right_margin
+            - right_top.width.max(right_bottom.width) as i64
+            - 2 * common_spacing
+            - delimiter_width as i64;
+        // The logo sits between the left text block and the delimiter, so it
+        // shrinks when the footer is too narrow for it.
+        let available = (delimiter_x - 2 * common_spacing - left_edge).max(0);
+        let logo_size = elem_height.min(available);
         if logo_size > 0 {
             let delimiter = Img::new(
-                delimiter_width.max(1) as u32,
+                delimiter_width,
                 (logo_size as f64 * 1.1) as u32,
                 delimiter_color,
             );
-            let delimiter_x = canvas_width
-                - right_margin
-                - right_top.width.max(right_bottom.width) as i64
-                - 2 * common_spacing
-                - delimiter.width as i64;
             let delimiter_y = footer_start_y + elem_margin - (logo_size as f64 * 0.05) as i64;
             canvas.paste_masked(&delimiter, delimiter_x, delimiter_y);
 

@@ -8,8 +8,8 @@ import { listPostcardEmblems, pickPostcardEmblem, type PostcardEmblem } from "@/
 
 const positions = ["top-left", "top-right", "bottom-left", "bottom-right"];
 const emblemControls: readonly VisualControl[] = [
-  { id: "postcard_emblem_size", label: "校徽大小（%）", type: "number", default: 15, min: 5, max: 35, step: 1 },
-  { id: "postcard_emblem_position", label: "校徽位置", type: "enum", default: "top-left", options: positions },
+  { id: "postcard_emblem_size", label: "标志大小（%）", type: "number", default: 15, min: 5, max: 35, step: 1 },
+  { id: "postcard_emblem_position", label: "标志位置", type: "enum", default: "top-left", options: positions },
 ];
 const textPosition: VisualControl = {
   id: "postcard_text_position", label: "文字位置", type: "enum", default: "bottom-right", options: positions,
@@ -27,7 +27,7 @@ export function PostcardSettings({ value, onChange }: {
     let active = true;
     void listPostcardEmblems().then(
       (assets) => { if (active) setAssets(assets); },
-      (error) => { if (active) toast.error("无法读取校徽素材", { description: String(error) }); },
+      (error) => { if (active) toast.error("无法读取标志素材", { description: String(error) }); },
     );
     return () => { active = false; };
   }, []);
@@ -44,7 +44,7 @@ export function PostcardSettings({ value, onChange }: {
       setAssets((previous) => previous.some(({ id }) => id === emblem.id) ? previous : [...previous, emblem]);
       setEmblem(emblem.id);
     } catch (error) {
-      toast.error("导入校徽失败", { description: String(error) });
+      toast.error("导入标志失败", { description: String(error) });
     } finally {
       setImporting(false);
     }
@@ -62,7 +62,7 @@ export function PostcardSettings({ value, onChange }: {
     <div className="space-y-3">
       <div className="flex items-end gap-2">
         <label className="min-w-0 flex-1 space-y-1 text-xs">
-          <span className="block font-medium">校徽</span>
+          <span className="block font-medium">标志</span>
           <select className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
             value={selected} disabled={importing} onChange={(event) => setEmblem(event.target.value)}>
             <option value="">不添加</option>
@@ -72,7 +72,7 @@ export function PostcardSettings({ value, onChange }: {
         </label>
         <Button type="button" variant="outline" size="sm" className="h-8" disabled={importing}
           onClick={() => void importEmblem()}>
-          {importing ? "导入中" : "导入校徽"}
+          {importing ? "导入中" : "导入标志"}
         </Button>
       </div>
       <TemplateSettings schema={schema} value={value} onChange={onChange}

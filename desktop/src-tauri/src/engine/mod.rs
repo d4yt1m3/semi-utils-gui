@@ -235,10 +235,11 @@ impl Engine {
         if template_name == Some(postcard::TEMPLATE)
             && signature::spec_from_overrides(style_overrides).is_none()
         {
+            let source = io::load_image(path)?;
+            let size = postcard::paper_size(&source, max_size);
             let output = if style_overrides.and_then(|value| value["postcard_preview_side"].as_str()) == Some("back") {
-                postcard::render_back(max_size)
+                postcard::render_back(size)
             } else {
-                let source = io::load_image(path)?;
                 postcard::render_front(&source, max_size, style_overrides, &self.resources)?
             };
             postcard::write_preview(&target, &output.encode_jpeg(quality, 2)?)?;
@@ -615,7 +616,7 @@ impl Engine {
             let result = postcard::write_pair(&paths, params.override_existed, || {
                 let photo = io::load_image(&source)?;
                 let front = postcard::render_front(&photo, postcard::WIDTH, effective_overrides.as_ref(), &self.resources)?;
-                let back = postcard::render_back(postcard::WIDTH);
+                let back = postcard::render_back(postcard::paper_size(&photo, postcard::WIDTH));
                 let quality = params.quality.unwrap_or(90);
                 Ok([
                     front.encode_jpeg_with_dpi(quality, Some(300))?,

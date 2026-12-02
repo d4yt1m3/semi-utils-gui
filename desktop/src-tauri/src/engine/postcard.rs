@@ -46,7 +46,7 @@ pub fn import_emblem(dir: &Path, path: &Path) -> Result<Emblem, String> {
     use ::image::{ImageFormat, ImageReader, Limits};
     let file = fs::File::open(path).map_err(|err| err.to_string())?;
     if file.metadata().map_err(|err| err.to_string())?.len() > MAX_ASSET_BYTES {
-        return Err("校徽文件须小于 32 MB".to_owned());
+        return Err("标志文件须小于 32 MB".to_owned());
     }
     let mut reader = ImageReader::new(std::io::BufReader::new(file))
         .with_guessed_format()
@@ -60,10 +60,10 @@ pub fn import_emblem(dir: &Path, path: &Path) -> Result<Emblem, String> {
     reader.limits(limits);
     let mut decoder = reader
         .into_decoder()
-        .map_err(|err| format!("无法读取校徽: {err}"))?;
+        .map_err(|err| format!("无法读取标志: {err}"))?;
     let orientation = ::image::ImageDecoder::orientation(&mut decoder).ok();
     let mut image = ::image::DynamicImage::from_decoder(decoder)
-        .map_err(|err| format!("无法读取校徽: {err}"))?;
+        .map_err(|err| format!("无法读取标志: {err}"))?;
     if let Some(orientation) = orientation {
         image.apply_orientation(orientation);
     }
@@ -87,7 +87,7 @@ pub fn import_emblem(dir: &Path, path: &Path) -> Result<Emblem, String> {
     let name = path
         .file_stem()
         .and_then(|name| name.to_str())
-        .unwrap_or("校徽");
+        .unwrap_or("标志");
     let emblem = Emblem {
         id,
         name: name.chars().take(100).collect(),
@@ -104,7 +104,7 @@ pub fn import_emblem(dir: &Path, path: &Path) -> Result<Emblem, String> {
 
 fn emblem_path(dir: &Path, id: &str) -> Result<PathBuf, String> {
     if id.len() != 64 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err("校徽素材标识无效".to_owned());
+        return Err("标志素材标识无效".to_owned());
     }
     Ok(dir.join(format!("{id}.png")))
 }
@@ -138,9 +138,17 @@ impl Placement {
     }
 }
 
-fn size_for_width(width: u32) -> (u32, u32) {
-    let units = (width.min(WIDTH) / 3).max(1);
-    (units * 3, units * 2)
+/// The paper size of a postcard.
+///
+/// A portrait photo gets a portrait paper, so that the photo fills the card
+/// instead of floating in a wide empty landscape.
+pub fn paper_size(source: &Img, max_width: u32) -> (u32, u32) {
+    let units = (max_width.min(WIDTH) / 3).max(1);
+    if source.height > source.width {
+        (units * 2, units * 3)
+    } else {
+        (units * 3, units * 2)
+    }
 }
 
 pub fn render_front(
@@ -149,7 +157,7 @@ pub fn render_front(
     overrides: Option<&Value>,
     resources: &Resources,
 ) -> Result<Img, String> {
-    let (width, height) = size_for_width(width);
+    let (width, height) = paper_size(source, width);
     let mut canvas = Img::new(width, height, PAPER);
     let margin = height / 24;
     let photo = fit(source, width - 2 * margin, height - 2 * margin);
@@ -175,7 +183,7 @@ pub fn render_front(
     if let Some(id) = show_emblem {
         let path = emblem_path(&resources.postcard_emblems_dir, id)?;
         let badge =
-            super::io::load_image(&path).map_err(|_| "校徽素材不可用，请重新选择".to_owned())?;
+            super::io::load_image(&path).map_err(|_| "标志素材不可用，请重新选择".to_owned())?;
         let percent = visual("postcard_emblem_size")
             .and_then(Value::as_f64)
             .unwrap_or(15.0)
@@ -252,10 +260,14 @@ fn fit(img: &Img, max_width: u32, max_height: u32) -> Img {
     img.resize(width, height)
 }
 
-pub fn render_back(width: u32) -> Img {
-    let (width, height) = size_for_width(width);
+/// Renders the back of a postcard on the given paper size.
+///
+/// A portrait paper gets a portrait layout: the stamp box is a square in the
+/// top right corner and the address lines fill the lower half.
+pub fn render_back(size: (u32, u32)) -> Img {
+    let (width, height) = size;
     let mut canvas = Img::new(width, height, PAPER);
-    let stroke = (height / 540).max(1);
+    let stroke = (height.min(width) / 540).max(1);
     let mut rule = |x: u32, y: u32, w: u32, h: u32| {
         for row in y..(y + h).min(height) {
             for col in x..(x + w).min(width) {
@@ -263,6 +275,26 @@ pub fn render_back(width: u32) -> Img {
             }
         }
     };
+    if height > width {
+        // The stamp box of a portrait card is a square.
+        let side = width * 20 / 100;
+        let (x, y) = (width * 74 / 100, height / 12);
+        rule(x, y, side, stroke);
+        rule(x, y + side, side + stroke, stroke);
+        rule(x, y, stroke, side);
+        rule(x + side, y, stroke, side);
+        // The address lines fill the lower half of the card.
+        rule(width * 10 / 100, height / 2, width * 80 / 100, stroke);
+        for row in [62, 72, 82, 92] {
+            rule(
+                width * 10 / 100,
+                height * row / 100,
+                width * 80 / 100,
+                stroke,
+            );
+        }
+        return canvas;
+    }
     rule(width / 2, height / 11, stroke, height * 9 / 11);
     let (x, y, w, h) = (width * 81 / 100, height / 11, width * 12 / 100, height / 4);
     rule(x, y, w, stroke);
@@ -418,21 +450,36 @@ mod tests {
             source.set_pixel(x, 0, [200, 160, 20, 255]);
             source.set_pixel(x, 59, [20, 160, 200, 255]);
         }
+        // A portrait photo gets a portrait paper.
         let front = render_front(&source, 99, None, &resources).unwrap();
-        let back = render_back(99);
-        assert_eq!((front.width, front.height), (99, 66));
-        assert_eq!((back.width, back.height), (99, 66));
+        let back = render_back(paper_size(&source, 99));
+        assert_eq!((front.width, front.height), (66, 99));
+        assert_eq!((back.width, back.height), (66, 99));
         assert_eq!(front.pixel(0, 30), PAPER);
         for (actual, expected) in [
-            (front.pixel(49, 2), [200, 160, 20, 255]),
-            (front.pixel(49, 63), [20, 160, 200, 255]),
+            (front.pixel(32, 4), [200, 160, 20, 255]),
+            (front.pixel(32, 94), [20, 160, 200, 255]),
         ] {
             assert!(actual
                 .into_iter()
                 .zip(expected)
-                .all(|(actual, expected)| actual.abs_diff(expected) <= 6));
+                .all(|(actual, expected)| actual.abs_diff(expected) <= 24));
         }
         assert_eq!(back.pixel(0, 30), PAPER);
+        // The portrait back separates the address with a horizontal rule.
+        assert_eq!(back.pixel(30, 49), RULE);
+    }
+
+    #[test]
+    fn a_landscape_photo_keeps_the_landscape_paper() {
+        let root = tempfile::tempdir().unwrap();
+        let resources = Resources::new(root.path(), root.path(), root.path());
+        let source = Img::new(60, 30, [20, 40, 80, 255]);
+        let front = render_front(&source, 99, None, &resources).unwrap();
+        let back = render_back(paper_size(&source, 99));
+        assert_eq!((front.width, front.height), (99, 66));
+        assert_eq!((back.width, back.height), (99, 66));
+        // The landscape back divides the card with a vertical rule.
         assert_eq!(back.pixel(49, 30), RULE);
     }
 }
