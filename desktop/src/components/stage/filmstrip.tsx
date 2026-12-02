@@ -67,7 +67,7 @@ function useThumbnail(path: string) {
     };
   }, [visible, path]);
 
-  return { holder, src, failed };
+  return { holder, src: failed ? "" : src, failed, onImageError: () => setFailed(true) };
 }
 
 export interface FilmstripProps {
@@ -158,7 +158,7 @@ export function Filmstrip({
       </div>
 
       {/* The strip itself */}
-      <div className="scrollbar-thin min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-3 py-2">
+      <div className="scrollbar-thin min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-3 py-1.5">
         {photos.length === 0 ? (
           <div className="flex h-full items-center justify-center text-[11px] text-muted-foreground">
             {totalCount === 0 ? "还没有导入照片" : "没有匹配的照片"}
@@ -209,28 +209,40 @@ function FilmstripCard({
   onReveal,
   onRemove,
 }: FilmstripCardProps) {
-  const { holder, src, failed } = useThumbnail(photo.path);
+  const { holder, src, failed, onImageError } = useThumbnail(photo.path);
+  const [dimensions, setDimensions] = React.useState<{ src: string; ratio: number }>();
+  const ratio = dimensions?.src === src ? dimensions.ratio : undefined;
+  const imageHeight = 64;
+  const cardWidth = ratio ? Math.max(44, imageHeight * ratio + 2) : 112;
+  const narrow = cardWidth < 66;
 
   return (
     <div
       ref={holder}
       className={cn(
-        "group flex h-full w-28 shrink-0 cursor-pointer flex-col overflow-hidden rounded-md border bg-studio-raised transition-all",
+        "group flex shrink-0 self-start cursor-pointer flex-col overflow-hidden rounded-md border bg-studio-raised transition-colors",
         active
           ? "border-primary/70 ring-2 ring-primary shadow-lg shadow-primary/10"
           : "border-studio-hairline hover:border-muted-foreground/40",
       )}
+      style={{ width: cardWidth }}
       onClick={onActivate}
       title={photo.name}
     >
       {/* Thumbnail image area */}
-      <div className="relative min-h-0 flex-1 overflow-hidden bg-studio-canvas">
+      <div className="relative flex shrink-0 justify-center overflow-hidden bg-studio-canvas" style={{ height: imageHeight }}>
         {src ? (
           <img
             src={src}
             alt={photo.name}
             draggable={false}
-            className="size-full object-cover"
+            className="h-full w-auto max-w-full object-contain"
+            onLoad={({ currentTarget }) => {
+              if (currentTarget.naturalHeight > 0) {
+                setDimensions({ src, ratio: currentTarget.naturalWidth / currentTarget.naturalHeight });
+              }
+            }}
+            onError={onImageError}
           />
         ) : (
           <div className="studio-checkerboard flex size-full items-center justify-center">
@@ -256,7 +268,7 @@ function FilmstripCard({
         </div>
 
         {/* Exported / Per-photo override badges */}
-        <div className="absolute top-1 right-1 flex items-center gap-1">
+        <div className={cn("absolute top-1 right-1 flex items-center gap-1", narrow && "flex-col")}>
           {overridden ? (
             <span
               title="已应用单图独立覆写"
@@ -271,13 +283,16 @@ function FilmstripCard({
         </div>
 
         {/* Hover actions */}
-        <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-1.5 opacity-0 transition-opacity group-hover:opacity-100">
+        <div className={cn(
+          "absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100",
+          narrow && "gap-1 px-0.5",
+        )}>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 size="icon-sm"
                 variant="secondary"
-                className="size-6 border-0 bg-white/90 text-black shadow hover:bg-white"
+                className={cn("size-6 border-0 bg-white/90 text-black shadow hover:bg-white", narrow && "size-4 p-0")}
                 onClick={(event) => {
                   event.stopPropagation();
                   onReveal();
@@ -293,7 +308,7 @@ function FilmstripCard({
               <Button
                 size="icon-sm"
                 variant="secondary"
-                className="size-6 border-0 bg-white/90 text-black shadow hover:bg-white"
+                className={cn("size-6 border-0 bg-white/90 text-black shadow hover:bg-white", narrow && "size-4 p-0")}
                 onClick={(event) => {
                   event.stopPropagation();
                   onRemove();

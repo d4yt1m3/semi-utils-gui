@@ -786,6 +786,7 @@ pub fn canvas_fit(context: &mut PipelineContext, original: &Buffer) -> Result<()
     let enable_shadow = context.get_bool("enable_shadow", false);
     let shadow_radius = context.get_int("shadow_radius", 24).max(0) as usize;
     let corner_radius_vh = context.get_float("corner_radius_vh", 0.0).clamp(0.0, 10.0);
+    let fit_inside = context.get_bool("fit_inside", false);
 
     let buffer = context.get_buffer()?;
     let mut result: Buffer = Vec::with_capacity(buffer.len());
@@ -793,12 +794,30 @@ pub fn canvas_fit(context: &mut PipelineContext, original: &Buffer) -> Result<()
     for (index, image) in buffer.into_iter().enumerate() {
         let fw = image.width;
         let fh = image.height;
-        let pad = ((fw.max(fh) as f64) * padding_vh / 100.0).round() as u32;
-        let (canvas_w, canvas_h) = compute_canvas_fit_size(fw, fh, pad, rw, rh);
+        let (canvas_w, canvas_h, pad, resized) = if fit_inside {
+            let long_edge = rw.max(rh);
+            let units = (fw.max(fh) / long_edge).max(1);
+            let (width, height) = (rw * units, rh * units);
+            let pad = (f64::from(width.min(height)) * padding_vh / 100.0).round() as u32;
+            let scale = (f64::from(width.saturating_sub(2 * pad).max(1)) / f64::from(fw))
+                .min(f64::from(height.saturating_sub(2 * pad).max(1)) / f64::from(fh))
+                .min(1.0);
+            let resized = (scale < 1.0).then(|| image.resize(
+                (f64::from(fw) * scale).round().max(1.0) as u32,
+                (f64::from(fh) * scale).round().max(1.0) as u32,
+            ));
+            (width, height, pad, resized)
+        } else {
+            let pad = ((fw.max(fh) as f64) * padding_vh / 100.0).round() as u32;
+            let (width, height) = compute_canvas_fit_size(fw, fh, pad, rw, rh);
+            (width, height, pad, None)
+        };
+        let image = resized.as_ref().unwrap_or(&image);
+        let (fw, fh) = (image.width, image.height);
 
         let mut canvas = match backdrop.as_str() {
             "blur" => {
-                let source = original.get(index).or(original.first()).unwrap_or(&image);
+                let source = original.get(index).or(original.first()).map(Arc::as_ref).unwrap_or(image);
                 let scale_w = canvas_w as f64 / source.width.max(1) as f64;
                 let scale_h = canvas_h as f64 / source.height.max(1) as f64;
                 let cover_scale = scale_w.max(scale_h);
@@ -833,12 +852,12 @@ pub fn canvas_fit(context: &mut PipelineContext, original: &Buffer) -> Result<()
         };
 
         let fg: Img = if corner_radius_vh > 0.0 {
-            let mut copy = (*image).clone();
+            let mut copy = image.clone();
             let radius = (fh as f32) * (corner_radius_vh as f32) / 100.0;
             apply_rounded_corners(&mut copy, radius);
             copy
         } else {
-            (*image).clone()
+            image.clone()
         };
 
         let paste_x = ((canvas_w.saturating_sub(fw)) / 2) as i64;
@@ -913,15 +932,24 @@ fn render_fitted_text(
         return Ok(None);
     }
     let font = crate::engine::fonts::load_font(font_path, &resources.fonts_dir)?;
-    let raw = crate::engine::fonts::render_text(trimmed_text, &font, color);
+    Ok(render_trimmed_text(trimmed_text, &font, target_height, color))
+}
+
+pub(crate) fn render_trimmed_text(
+    text: &str,
+    font: &crate::engine::fonts::LoadedFont,
+    target_height: u32,
+    color: [u8; 4],
+) -> Option<Img> {
+    let raw = crate::engine::fonts::render_text(text, font, color);
     let bbox = raw.foreground_bbox(10.0, true, true, true, true);
     let cropped = raw.crop(bbox.0, bbox.1, bbox.2, bbox.3);
     if cropped.width == 0 || cropped.height == 0 {
-        return Ok(None);
+        return None;
     }
     let factor = target_height as f64 / cropped.height as f64;
     let new_w = ((cropped.width as f64) * factor).round().max(1.0) as u32;
-    Ok(Some(cropped.resize(new_w, target_height)))
+    Some(cropped.resize(new_w, target_height))
 }
 
 fn render_composite_text(
@@ -943,6 +971,74 @@ fn render_composite_text(
         color,
         resources,
     )
+}
+
+/// Adds an editorial caption area to the left of the uncropped photo.
+pub fn magazine_sidebar(context: &mut PipelineContext, resources: &Resources) -> Result<(), String> {
+    let width_percent = context.get_float("sidebar_width", 32.0).clamp(15.0, 55.0);
+    let paper = context.get_color("sidebar_color", [247, 242, 233, 255])?;
+    let buffer = context.get_buffer()?;
+    let mut result = Vec::with_capacity(buffer.len());
+    for photo in buffer {
+        let width = (f64::from(photo.width) * width_percent / 100.0).round().max(1.0) as u32;
+        let canvas_width = photo.width.checked_add(width).ok_or("边栏画布过宽")?;
+        let mut canvas = Img::new(canvas_width, photo.height, paper);
+        canvas.paste_masked(&photo, i64::from(width), 0);
+        let pad = (width / 9).max(1);
+        let inner_width = width.saturating_sub(2 * pad).max(1);
+        let mut y = photo.height / 5;
+        let bottom = photo.height.saturating_sub(photo.height / 10);
+        let title = context.get_str("title").unwrap_or_default();
+        let subtitle = context.get_str("subtitle").unwrap_or_default();
+        let subtitle_reserve = if subtitle.trim().is_empty() { 0 } else { photo.height / 6 };
+        for (key, text, text_bottom, default_font, height_percent, default_color) in [
+            ("title", &title, bottom - subtitle_reserve, "AlibabaPuHuiTi-2-85-Bold.otf", 4.2, [35, 31, 28, 255]),
+            ("subtitle", &subtitle, bottom, "AlibabaPuHuiTi-2-45-Light.otf", 2.15, [105, 90, 75, 255]),
+        ] {
+            if text.trim().is_empty() || y >= text_bottom {
+                continue;
+            }
+            let font = context.get_str(&format!("{key}_font"));
+            let font = crate::engine::fonts::load_font(
+                font.as_deref().or(Some(default_font)),
+                &resources.fonts_dir,
+            )?;
+            let size = context.get_float(&format!("{key}_size"), 100.0).clamp(25.0, 300.0);
+            let color = context.get_color(&format!("{key}_color"), default_color)?;
+            let height = (f64::from(photo.height) * height_percent * size / 10_000.0)
+                .round().max(1.0) as u32;
+            let line_step = height + (height / 2).max(1);
+            let max_lines = ((text_bottom - y + line_step - height) / line_step) as usize;
+            if max_lines == 0 {
+                continue;
+            }
+            let single_word = (!text.trim().contains(char::is_whitespace) && text.chars().count() <= 24)
+                .then(|| render_trimmed_text(text.trim(), &font, height, color))
+                .flatten()
+                .filter(|line| line.width <= inner_width + inner_width / 4);
+            let wrapped = if single_word.is_some() {
+                Vec::new()
+            } else {
+                crate::engine::fonts::wrap_caption(text, &font, inner_width, height, max_lines)
+            };
+            let rendered_lines = single_word.into_iter().chain(
+                wrapped.iter().filter_map(|line| render_trimmed_text(line, &font, height, color)),
+            );
+            for rendered in rendered_lines {
+                let fitted = (rendered.width > inner_width).then(|| {
+                    let scaled_height = (u64::from(height) * u64::from(inner_width)
+                        / u64::from(rendered.width)).max(1) as u32;
+                    rendered.resize(inner_width, scaled_height)
+                });
+                canvas.paste_masked(fitted.as_ref().unwrap_or(&rendered), i64::from(pad), i64::from(y));
+                y += line_step;
+            }
+            y += photo.height / 40;
+        }
+        result.push(Arc::new(canvas));
+    }
+    context.update_buffer(result);
+    Ok(())
 }
 
 /// Signed distance to a rounded box `[0, w] x [0, h]` with corner radius `r`.

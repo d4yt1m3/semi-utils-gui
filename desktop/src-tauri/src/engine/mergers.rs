@@ -191,6 +191,28 @@ pub fn alignment(context: &mut PipelineContext) -> Result<(), String> {
 
     let horizontal = get_alignment(context, "horizontal_alignment", Alignment::Center);
     let vertical = get_alignment(context, "vertical_alignment", Alignment::Center);
+    if context.get("inset_vh").is_some() {
+        let photo = &buffer[0];
+        let inset = (f64::from(photo.height) * context.get_float("inset_vh", 4.0).clamp(0.0, 15.0) / 100.0)
+            .round() as u32;
+        let inset = inset.min(photo.width.min(photo.height).saturating_sub(1) / 2);
+        let (inner_w, inner_h) = (photo.width - 2 * inset, photo.height - 2 * inset);
+        let mut canvas = (**photo).clone();
+        for layer in buffer.iter().skip(1).filter(|layer| layer.width > 0 && layer.height > 0) {
+            let scale = (f64::from(inner_w) / f64::from(layer.width))
+                .min(f64::from(inner_h) / f64::from(layer.height));
+            let resized = (scale < 1.0).then(|| layer.resize(
+                (f64::from(layer.width) * scale).round().max(1.0) as u32,
+                (f64::from(layer.height) * scale).round().max(1.0) as u32,
+            ));
+            let layer = resized.as_ref().unwrap_or(layer);
+            let x = i64::from(inset) + horizontal.offset(layer.width.into(), inner_w.into());
+            let y = i64::from(inset) + vertical.offset(layer.height.into(), inner_h.into());
+            canvas.paste_masked(layer, x, y);
+        }
+        context.update_buffer(vec![Arc::new(canvas)]);
+        return Ok(());
+    }
     let background = if context.get("background").is_some() {
         context.get_color("background", [255, 255, 255, 0])?
     } else {

@@ -10,6 +10,13 @@ pub mod paths;
 pub mod signatures;
 pub mod templates;
 
+#[tauri::command]
+pub async fn list_system_fonts() -> Result<Vec<crate::engine::fonts::SystemFont>, String> {
+    tauri::async_runtime::spawn_blocking(crate::engine::fonts::list_system_fonts)
+        .await
+        .map_err(|err| err.to_string())
+}
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -325,6 +332,28 @@ pub async fn pick_signature_image(
     })
     .await
     .map_err(|err| format!("打开文件选择器失败: {err}"))
+}
+
+/// Lists the emblems available in the local postcard asset library.
+#[tauri::command]
+pub fn list_postcard_emblems(engine: State<'_, Arc<Engine>>) -> Result<Vec<crate::engine::postcard::Emblem>, String> {
+    crate::engine::postcard::list_emblems(&engine.resources().postcard_emblems_dir)
+}
+
+#[tauri::command]
+pub async fn pick_postcard_emblem(app: AppHandle, engine: State<'_, Arc<Engine>>) -> Result<Option<crate::engine::postcard::Emblem>, String> {
+    let dir = engine.resources().postcard_emblems_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let selected = app.dialog().file()
+            .add_filter("PNG 或 JPEG 图片", &["png", "jpg", "jpeg"])
+            .set_title("导入校徽")
+            .blocking_pick_file()
+            .and_then(|file| file.into_path().ok());
+        let Some(path) = selected else { return Ok(None) };
+        crate::engine::postcard::import_emblem(&dir, &path).map(Some)
+    })
+    .await
+    .map_err(|err| format!("导入校徽失败: {err}"))?
 }
 
 /// Returns the absolute path of the PNG of a signature.

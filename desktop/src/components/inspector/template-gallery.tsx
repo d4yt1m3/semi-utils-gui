@@ -14,6 +14,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import {
   builtinTemplatePreview,
   groupTemplatesByCategory,
+  POSTCARD_TEMPLATE,
   TEMPLATE_CATEGORIES,
   templateAccent,
   templateCategory,
@@ -337,7 +338,12 @@ function TemplateCard({
                 /* The label below carries the accessible name. */
                 alt=""
                 loading="lazy"
-                className="size-full object-cover"
+                className={cn(
+                  "size-full",
+                  name === "65比24全景留边" && "object-contain bg-neutral-900",
+                  name === POSTCARD_TEMPLATE && "object-contain bg-[#faf7ef]",
+                  name !== "65比24全景留边" && name !== POSTCARD_TEMPLATE && "object-cover",
+                )}
               />
             )
           ) : (

@@ -104,5 +104,21 @@ export function useTemplateSettings(template: string, photoPath: string | undefi
     });
   };
 
-  return { global, perPhoto, effective, displayed, update };
+  const reset = () => {
+    setStored((previous) => {
+      if (single && photoPath) {
+        const styles = { ...previous.photos[photoPath] };
+        delete styles[template];
+        const photos = { ...previous.photos };
+        if (Object.keys(styles).length) photos[photoPath] = styles;
+        else delete photos[photoPath];
+        return { ...previous, photos };
+      }
+      const global = { ...previous.global };
+      delete global[template];
+      return { ...previous, global };
+    });
+  };
+
+  return { global, perPhoto, effective, displayed, update, reset };
 }

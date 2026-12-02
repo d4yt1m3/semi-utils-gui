@@ -56,6 +56,8 @@ TARGETS = {
     "color_palette": "ColorPalette",
     "concat": "Concat",
     "rich_text": "RichText",
+    "alignment": "Alignment",
+    "magazine_sidebar": "MagazineSidebar",
 }
 
 # --------------------------------------------------------------------------
@@ -63,28 +65,28 @@ TARGETS = {
 # --------------------------------------------------------------------------
 
 WATERMARK = [
-    ("left_top", "左上·相机"),
-    ("left_bottom", "左下·镜头"),
-    ("right_top", "右上·参数"),
-    ("right_bottom", "右下·日期"),
+    ("left_top", "左上"),
+    ("left_bottom", "左下"),
+    ("right_top", "右上"),
+    ("right_bottom", "右下"),
 ]
 POLAROID = [
-    ("left_top", "左上·相机"),
-    ("left_bottom", "左下·参数"),
-    ("right_top", "右上·日期"),
-    ("right_bottom", "右下·文件名"),
+    ("left_top", "左上"),
+    ("left_bottom", "左下"),
+    ("right_top", "右上"),
+    ("right_bottom", "右下"),
 ]
 FILM = [
-    ("top_left", "左上·机型"),
-    ("top_right", "右上·片种"),
-    ("bottom_left", "左下·参数"),
-    ("bottom_right", "右下·日期"),
+    ("top_left", "左上"),
+    ("top_right", "右上"),
+    ("bottom_left", "左下"),
+    ("bottom_right", "右下"),
 ]
 GLASS = [
     ("title", "标题"),
     ("subtitle", "副标题"),
-    ("right_top", "右上·参数"),
-    ("right_bottom", "右下·日期"),
+    ("right_top", "右上"),
+    ("right_bottom", "右下"),
 ]
 CAPTION = [("caption", "说明")]
 TITLE_CAPTION = [("title", "机型"), ("caption", "参数")]
@@ -191,6 +193,12 @@ VISUAL: dict[str, list[dict]] = {
         p("shadow_radius_vh", "阴影半径 (% 高)", NUMBER, 1.0, "shadow", min=0, max=10, step=0.1),
         p("blur_radius_vh", "背景模糊半径 (% 高)", NUMBER, 3.0, "blur", min=0, max=15, step=0.1),
     ],
+    "智能背景模糊": [
+        p("blur_brand", "相机风格", ENUM, "auto", "rich_text", options=["auto", "generic", "nikon", "sony", "fujifilm"]),
+        p("corner_radius_vh", "圆角半径 (% 高)", NUMBER, 2.0, "rounded_corner", min=0, max=10, step=0.1),
+        p("shadow_radius_vh", "阴影半径 (% 高)", NUMBER, 1.0, "shadow", min=0, max=10, step=0.1),
+        p("blur_radius_vh", "背景模糊半径 (% 高)", NUMBER, 3.0, "blur", min=0, max=15, step=0.1),
+    ],
     "尼康专用背景模糊": [
         p("text_color", "文字颜色", COLOR, "#FFFFFF", "rich_text"),
         p("corner_radius_vh", "圆角半径 (% 高)", NUMBER, 2.0, "rounded_corner", min=0, max=10, step=0.1),
@@ -211,6 +219,17 @@ VISUAL: dict[str, list[dict]] = {
     ],
     "文件夹名+右下角参数": [
         p("text_color", "文字颜色", COLOR, "#E88D34", "rich_text"),
+    ],
+    "65比24全景留边": [
+        p("canvas_backdrop", "画幅底色", COLOR, "#171717", "canvas_fit"),
+        p("canvas_padding_vh", "留白 (% 画幅高)", NUMBER, 4.0, "canvas_fit", min=0, max=20, step=0.5),
+    ],
+    "橙色日期压印": [
+        p("date_inset", "边距 (% 高)", NUMBER, 4.0, "alignment", min=0, max=15, step=0.5),
+    ],
+    "杂志边栏": [
+        p("sidebar_width", "栏宽 (% 原图宽)", NUMBER, 32.0, "magazine_sidebar", min=15, max=55, step=1),
+        p("sidebar_color", "栏底色", COLOR, "#F7F2E9", "magazine_sidebar"),
     ],
 }
 
@@ -236,10 +255,14 @@ TEXT: dict[str, list[tuple[str, str]]] = {
     "暗房黑边留白": CAPTION,
     "电影宽银幕": CAPTION,
     "背景模糊": TITLE_CAPTION,
+    "智能背景模糊": TITLE_CAPTION,
     "尼康专用背景模糊": TITLE_CAPTION,
     "索尼专用背景模糊": TITLE_CAPTION,
     "富士专用背景模糊": TITLE_CAPTION,
     "文件夹名+右下角参数": TIMESTAMP,
+    "65比24全景留边": [],
+    "橙色日期压印": [("date", "日期压印")],
+    "杂志边栏": [("title", "标题"), ("subtitle", "小字")],
 }
 
 # The order of the templates (the gallery shows them in this order).
@@ -346,13 +369,15 @@ def rust_region_kind(template: str, region_id: str) -> str:
         return f"RegionKind::FilmFrame({rust_literal(region_id)})"
     if template == "磨砂玻璃浮卡":
         return f"RegionKind::GlassCard({rust_literal(region_id)})"
+    if template == "杂志边栏":
+        return f"RegionKind::MagazineSidebar({rust_literal(region_id)})"
     # The `watermark_with_timestamp` filter.
     if template == "文件夹名+右下角参数":
         index = 0 if region_id == "folder" else 2
         return f"RegionKind::TimestampSegment({index})"
     # The brand specific templates pair a `multi_rich_text` (the model) with a
     # `rich_text` (the parameters).
-    if template in ("尼康专用背景模糊", "索尼专用背景模糊", "富士专用背景模糊"):
+    if template in ("智能背景模糊", "尼康专用背景模糊", "索尼专用背景模糊", "富士专用背景模糊"):
         return (
             "RegionKind::MultiRichTextNode(0)"
             if region_id == "title"
@@ -396,7 +421,7 @@ def render_ts() -> str:
     out.append(" *")
     out.append(" * ```ts")
     out.append(' * const schema = getStyleSchema("标准水印");')
-    out.append(' * // schema.text  → [{ id: "left_top", label: "左上·相机" }, …]')
+    out.append(' * // schema.text  → [{ id: "left_top", label: "左上" }, …]')
     out.append(' * // schema.visual → [{ id: "background_color", label: "水印底色", type: "color", … }]')
     out.append(" * ```")
     out.append(" *")

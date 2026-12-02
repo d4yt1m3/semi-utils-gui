@@ -30,6 +30,7 @@ pub mod io;
 pub mod mergers;
 pub mod palette;
 pub mod pipeline;
+pub mod postcard;
 pub mod processors;
 pub mod signature;
 pub mod template;
@@ -75,6 +76,8 @@ pub struct Resources {
     pub logos_dir: PathBuf,
     /// The folder with the signature PNGs and their sidecars.
     pub signatures_dir: PathBuf,
+    /// User-imported postcard emblems.
+    pub postcard_emblems_dir: PathBuf,
     /// The cache folder.
     pub cache_dir: PathBuf,
     /// The path of `config.ini`.
@@ -91,6 +94,7 @@ impl Resources {
             fonts_dir: resource_dir.join("fonts"),
             logos_dir: resource_dir.join("logos"),
             signatures_dir: data_dir.join("signatures"),
+            postcard_emblems_dir: data_dir.join("postcard-emblems"),
             cache_dir: cache_dir.to_path_buf(),
             config_path: data_dir.join("config.ini"),
         }
@@ -228,6 +232,19 @@ impl Engine {
             return Ok((target, width, height));
         }
 
+        if template_name == Some(postcard::TEMPLATE)
+            && signature::spec_from_overrides(style_overrides).is_none()
+        {
+            let output = if style_overrides.and_then(|value| value["postcard_preview_side"].as_str()) == Some("back") {
+                postcard::render_back(max_size)
+            } else {
+                let source = io::load_image(path)?;
+                postcard::render_front(&source, max_size, style_overrides, &self.resources)?
+            };
+            postcard::write_preview(&target, &output.encode_jpeg(quality, 2)?)?;
+            return Ok((target, output.width, output.height));
+        }
+
         let source = io::load_image(path)?;
         let preview = io::thumbnail(&source, max_size);
 
@@ -242,7 +259,7 @@ impl Engine {
         exif.insert("ImageWidth".to_string(), preview.width.to_string());
         exif.insert("ImageHeight".to_string(), preview.height.to_string());
 
-        let context = build_context(path, &exif, &photo_palette);
+        let context = build_context(path, &exif, &photo_palette, style_overrides);
         let content = match template_content {
             Some(content) if !content.trim().is_empty() => content.to_string(),
             _ => self.template_content(template_name.unwrap_or_default())?,
@@ -459,6 +476,18 @@ impl Engine {
 
         let counters = Arc::new(Mutex::new(Counters::default()));
         let environment = template::build_environment(&self.resources);
+        let is_postcard = !signature_only && params.template_name.as_deref() == Some(postcard::TEMPLATE);
+        let mut postcard_destinations = HashMap::new();
+        let mut sources = std::collections::HashSet::new();
+        if is_postcard {
+            for file in &params.files {
+                let source = Path::new(file);
+                sources.insert(output_key(source));
+                for path in postcard::output_paths(&batch_output_path(source, &params)) {
+                    *postcard_destinations.entry(output_key(&path)).or_insert(0usize) += 1;
+                }
+            }
+        }
 
         let results: Vec<FileResult> = params
             .files
@@ -471,6 +500,19 @@ impl Engine {
                         output_path: None,
                         error: Some("已取消".to_string()),
                     };
+                }
+                if is_postcard {
+                    let paths = postcard::output_paths(&batch_output_path(Path::new(file), &params));
+                    if paths.iter().map(|path| output_key(path)).any(|key|
+                        postcard_destinations.get(&key).copied().unwrap_or(0) > 1 || sources.contains(&key)
+                    ) {
+                        return FileResult {
+                            current: file_name(file),
+                            status: "failure",
+                            output_path: None,
+                            error: Some("明信片输出重名或与原图冲突，请调整文件名或输出目录".to_owned()),
+                        };
+                    }
                 }
                 self.process_one(file, &params, &template_content, &environment)
             })
@@ -561,11 +603,40 @@ impl Engine {
             };
         }
 
-        let relative = relative_output_path(&source, params.input_folder.as_deref());
-        let output_path = match &params.output_folder {
-            Some(folder) if !folder.trim().is_empty() => PathBuf::from(folder).join(&relative),
-            _ => source.clone(),
-        };
+        let output_path = batch_output_path(&source, params);
+        let effective_overrides = merge_style_overrides(
+            params.style_overrides.as_ref(),
+            params.per_photo_overrides.as_ref().and_then(|map| map.get(file)),
+        );
+        if params.template_name.as_deref() == Some(postcard::TEMPLATE)
+            && signature::spec_from_overrides(params.style_overrides.as_ref()).is_none()
+        {
+            let paths = postcard::output_paths(&output_path);
+            let result = postcard::write_pair(&paths, params.override_existed, || {
+                let photo = io::load_image(&source)?;
+                let front = postcard::render_front(&photo, postcard::WIDTH, effective_overrides.as_ref(), &self.resources)?;
+                let back = postcard::render_back(postcard::WIDTH);
+                let quality = params.quality.unwrap_or(90);
+                Ok([
+                    front.encode_jpeg_with_dpi(quality, Some(300))?,
+                    back.encode_jpeg_with_dpi(quality, Some(300))?,
+                ])
+            });
+            return match result {
+                Ok(written) => FileResult {
+                    current,
+                    status: if written { "success" } else { "skipped" },
+                    output_path: Some(paths[0].to_string_lossy().to_string()),
+                    error: None,
+                },
+                Err(error) => FileResult {
+                    current,
+                    status: "failure",
+                    output_path: None,
+                    error: Some(error),
+                },
+            };
+        }
 
         if let Some(parent) = output_path.parent() {
             if !parent.exists() {
@@ -589,17 +660,14 @@ impl Engine {
             };
         }
 
-        let effective_overrides = merge_style_overrides(
-            params.style_overrides.as_ref(),
-            params
-                .per_photo_overrides
-                .as_ref()
-                .and_then(|map| map.get(file)),
-        );
-
         let mut exif = exif::read_exif(&source);
         apply_exif_overrides(&mut exif, effective_overrides.as_ref());
         enrich_place(&source, &mut exif, effective_overrides.as_ref());
+        let (width, height) = image_size(&source).unzip();
+        if let (Some(width), Some(height)) = (width, height) {
+            exif.insert("ImageWidth".to_string(), width.to_string());
+            exif.insert("ImageHeight".to_string(), height.to_string());
+        }
 
         // Only decode for palette extraction when template or overrides need it,
         // keeping legacy templates at zero extra overhead.
@@ -620,7 +688,7 @@ impl Engine {
                 palette::PhotoPalette::default_neutral()
             };
 
-        let context = build_context(&source, &exif, &photo_palette);
+        let context = build_context(&source, &exif, &photo_palette, effective_overrides.as_ref());
 
         let rendered = match template::render(environment, template_content, &context) {
             Ok(rendered) => rendered,
@@ -647,12 +715,11 @@ impl Engine {
         };
 
         let nodes = if effective_overrides.is_some() {
-            let (width, height) = image_size(&source).unwrap_or((0, 0));
             template::apply_style_overrides(
                 &nodes,
                 effective_overrides.as_ref(),
-                Some(width),
-                Some(height),
+                width,
+                height,
             )
         } else {
             nodes
@@ -664,8 +731,8 @@ impl Engine {
             params.template_name.as_deref(),
             effective_overrides.as_ref(),
             &exif,
-            image_size(&source).map(|(width, _)| width),
-            image_size(&source).map(|(_, height)| height),
+            width,
+            height,
         );
         self.apply_signature(&mut nodes, effective_overrides.as_ref());
 
@@ -748,8 +815,10 @@ fn build_context(
     path: &Path,
     exif: &exif::ExifData,
     photo_palette: &palette::PhotoPalette,
+    overrides: Option<&Json>,
 ) -> Json {
     let absolute = io::absolute(path);
+    let blur_brand = choose_blur_brand(exif, overrides);
     let exif = Json::Object(
         exif.iter()
             .map(|(key, value)| (key.clone(), Json::String(value.clone())))
@@ -767,6 +836,7 @@ fn build_context(
 
     serde_json::json!({
         "exif": exif,
+        "blur_brand": blur_brand,
         "filename": file_name,
         "file_dir": file_dir,
         "file_path": file_path,
@@ -776,6 +846,47 @@ fn build_context(
         "palette_fg": photo_palette.suggested_fg,
         "palette_muted": photo_palette.suggested_muted,
     })
+}
+
+fn choose_blur_brand(exif: &exif::ExifData, overrides: Option<&Json>) -> &'static str {
+    if let Some(selected) = overrides
+        .and_then(|value| value.pointer("/template_settings/visual/blur_brand"))
+        .and_then(Json::as_str)
+    {
+        match selected {
+            "generic" => return "generic",
+            "nikon" => return "nikon",
+            "sony" => return "sony",
+            "fujifilm" => return "fujifilm",
+            _ => {}
+        }
+    }
+
+    let make = exif.get("Make").map(|make| make.trim().to_ascii_uppercase()).unwrap_or_default();
+    let brand = |name: &str| {
+        name.split(|ch: char| !ch.is_ascii_alphanumeric()).find_map(|word| match word {
+            "NIKON" => Some("nikon"),
+            "SONY" => Some("sony"),
+            "FUJI" | "FUJIFILM" => Some("fujifilm"),
+            _ => None,
+        })
+    };
+    if !make.is_empty() && make != "-" && make != "UNKNOWN" {
+        return brand(&make).unwrap_or("generic");
+    }
+    for model in ["CameraModelName", "Model"].into_iter().filter_map(|key| exif.get(key)) {
+        let model = model.trim().to_ascii_uppercase();
+        if let Some(brand) = brand(&model) {
+            return brand;
+        }
+        if ["ILCE-", "ILCA-", "DSC-RX"].iter().any(|prefix| model.starts_with(prefix)) {
+            return "sony";
+        }
+        if ["GFX", "X-T", "X-PRO", "X-H", "X-E", "X-S", "X100"].iter().any(|prefix| model.starts_with(prefix)) {
+            return "fujifilm";
+        }
+    }
+    "generic"
 }
 
 /// Merges global style overrides with per-photo overrides (per-photo wins).
@@ -913,6 +1024,19 @@ fn resolve_palette(img: &Img, overrides: Option<&Json>) -> palette::PhotoPalette
 ///
 /// Files that do not live inside the input folder are flattened into the
 /// output folder (the same fallback the Python implementation uses).
+fn batch_output_path(source: &Path, params: &BatchParams) -> PathBuf {
+    match params.output_folder.as_deref() {
+        Some(folder) if !folder.trim().is_empty() => Path::new(folder)
+            .join(relative_output_path(source, params.input_folder.as_deref())),
+        _ => source.to_path_buf(),
+    }
+}
+
+fn output_key(path: &Path) -> String {
+    let parent = path.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    io::absolute(parent).join(path.file_name().unwrap_or_default()).to_string_lossy().to_lowercase()
+}
+
 fn relative_output_path(source: &Path, input_folder: Option<&str>) -> PathBuf {
     let Some(input_folder) = input_folder else {
         return source
@@ -941,12 +1065,18 @@ fn relative_output_path(source: &Path, input_folder: Option<&str>) -> PathBuf {
 fn image_size(path: &Path) -> Option<(u32, u32)> {
     let file = std::fs::File::open(path).ok()?;
     let reader = std::io::BufReader::new(file);
-    let decoder = ::image::ImageReader::new(reader)
+    let mut decoder = ::image::ImageReader::new(reader)
         .with_guessed_format()
         .ok()?
         .into_decoder()
         .ok()?;
-    Some(decoder.dimensions())
+    let (width, height) = decoder.dimensions();
+    use ::image::metadata::Orientation::*;
+    if matches!(decoder.orientation().ok(), Some(Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH)) {
+        Some((height, width))
+    } else {
+        Some((width, height))
+    }
 }
 
 /// Renders an image with a template (used by the tests).
@@ -964,7 +1094,7 @@ pub fn render_template(
     } else {
         palette::PhotoPalette::default_neutral()
     };
-    let context = build_context(path, &exif, &photo_palette);
+    let context = build_context(path, &exif, &photo_palette, None);
     let rendered = template::render(&environment, template_content, &context)?;
     let nodes: Vec<Json> =
         serde_json::from_str(&rendered).map_err(|err| format!("模板输出不是合法的 JSON: {err}"))?;

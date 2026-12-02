@@ -1,6 +1,6 @@
 [package]
 name = "semi-utils-desktop"
-version = "3.0.0-beta.5"
+version = "3.0.0-beta.6"
 description = "Semi-Utils Pro — Tauri v2 desktop shell"
 authors = ["Semi-Utils"]
 edition = "2021"
@@ -27,12 +27,14 @@ image = "0.25"
 zune-jpeg = "0.5"
 fast_image_resize = "5"
 ab_glyph = "0.2"
-minijinja = { version = "3", features = ["builtins"] }
+minijinja = { version = "3", features = ["builtins", "json"] }
 rayon = "1"
 sha2 = "0.10"
 reqwest = { version = "0.13", features = ["json"] }
 semver = "1"
 kamadak-exif = "0.6"
+fontdb = "0.24"
+tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-updater = "2"

@@ -237,8 +237,8 @@ pub fn preview_cache_name(
 
     let serialized = serde_json::to_string(&serde_json::Value::Object(payload)).unwrap_or_default();
     let mut hasher = Sha256::new();
-    // Regenerate previews after changes to the bundled logos and blur source.
-    hasher.update(b"render-v2");
+    // Discard previews cached before disabling a filter preserved its source.
+    hasher.update(b"render-v3");
     hasher.update(serialized.as_bytes());
     format!("preview_{}.jpg", hex(&hasher.finalize()))
 }

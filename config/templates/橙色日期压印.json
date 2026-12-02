@@ -1,0 +1,17 @@
+[
+  {
+    "processor_name": "rich_text",
+    "text": "{{ ((((exif.DateTimeOriginal or exif.CreateDate or exif.DigitalCreationDate or exif.DateCreated or '')[:10]) | replace(':', '.') | replace('-', '.')) | tojson)[1:-1] }}",
+    "font_path": "Roboto-Bold.ttf",
+    "height": "{{ [vh(2.4), 1] | max }}",
+    "trim": true,
+    "color": "#FF952D"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [0, 1],
+    "horizontal_alignment": "right",
+    "vertical_alignment": "bottom",
+    "inset_vh": 4.0
+  }
+]

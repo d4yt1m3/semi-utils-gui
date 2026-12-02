@@ -283,10 +283,25 @@ fn render_text_segment(segment: &TextSegment, resources: &Resources) -> Result<I
 
 /// `multi_rich_text` — renders several text blocks and concatenates them.
 pub fn multi_rich_text(context: &mut PipelineContext, resources: &Resources) -> Result<(), String> {
-    let segments = context
+    let mut segments = context
         .get("text_segments")
         .and_then(|value| value.as_array().cloned())
         .unwrap_or_default();
+    let badge = match context.get_str("camera_badge").as_deref() {
+        Some("nikon") => Some(("Z", "nikon_z.png", "#E52427")),
+        Some("sony") => Some(("α", "sony_alpha.png", "#E94E09")),
+        Some("fujifilm") => Some(("X", "fujifilm_x.png", "#ED1A3B")),
+        _ => None,
+    };
+    if let Some((text, image_path, color)) = badge {
+        if segments.first().and_then(|segment| segment.get("text")).and_then(Json::as_str)
+            .is_some_and(|text| !text.trim().is_empty())
+        {
+            segments.push(serde_json::json!({
+                "text": text, "image_path": image_path, "color": color, "is_bold": true, "trim": true
+            }));
+        }
+    }
     let text_alignment = context.get_str("text_alignment");
     let text_spacing = context.get_int("text_spacing", 0);
     let height = context.get_int("height", 100);

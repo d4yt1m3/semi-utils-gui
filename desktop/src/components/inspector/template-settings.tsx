@@ -1,8 +1,10 @@
+import * as React from "react";
 import { ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { isTauriRuntime, listSystemFonts, type SystemFont } from "@/lib/tauri";
 
 import {
   TEMPLATE_FONTS,
@@ -17,17 +19,44 @@ const VISUAL_OPTION_LABELS: Record<string, string> = {
   pill: "胶囊",
   circle: "圆形",
   bar: "条形",
+  auto: "自动识别",
+  generic: "通用",
+  nikon: "尼康",
+  sony: "索尼",
+  fujifilm: "富士",
+  "top-left": "左上",
+  "top-right": "右上",
+  "bottom-left": "左下",
+  "bottom-right": "右下",
 };
+
+let systemFontRequest: Promise<SystemFont[]> | undefined;
 
 const SELECT_CLASS = "h-8 w-full rounded-md border border-input bg-background px-2 text-xs";
 
 export function TemplateSettings({
-  schema, value, onChange,
+  schema, value, onChange, textContentOptions,
 }: {
   schema: TemplateSettingsSchema;
   value: TemplateSettingsValue;
   onChange: (value: TemplateSettingsValue) => void;
+  textContentOptions?: Partial<Record<TextContent, string>>;
 }) {
+  const [systemFonts, setSystemFonts] = React.useState<SystemFont[]>([]);
+  React.useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let mounted = true;
+    systemFontRequest ??= listSystemFonts().then(
+      (fonts) => fonts.sort((a, b) => a.label.localeCompare(b.label, "zh-CN")),
+    );
+    void systemFontRequest.then((fonts) => {
+      if (mounted) setSystemFonts(fonts);
+    }, () => {
+      systemFontRequest = undefined;
+    });
+    return () => { mounted = false; };
+  }, []);
+
   const changeText = (id: string, next: TextSetting) =>
     onChange({ ...value, text: { ...value.text, [id]: next } });
 
@@ -35,7 +64,8 @@ export function TemplateSettings({
     <section aria-label="样式设置" className="flex flex-col gap-2 border-t border-studio-hairline pt-3">
       <h4 className="text-xs font-medium">样式设置</h4>
       {schema.visual.length > 0 && (
-        <details className="group rounded-md border p-2.5">
+        <details className="group rounded-md border p-2.5"
+          open={schema.visual.some((control) => control.id === "blur_brand") || undefined}>
           <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium [&::-webkit-details-marker]:hidden">
             <ChevronRight className="size-3 transition-transform group-open:rotate-90" />
             外观
@@ -89,15 +119,29 @@ export function TemplateSettings({
               <label className="space-y-1">内容
                 <select className={SELECT_CLASS} value={content}
                   onChange={(event) => patch({ content: event.target.value as TextContent })}>
-                  {Object.entries(TEXT_CONTENT_LABELS).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+                  {Object.entries(textContentOptions ?? TEXT_CONTENT_LABELS)
+                    .map(([key, title]) => <option key={key} value={key}>{title}</option>)}
                 </select>
               </label>
-              {content !== "hidden" && (
+              {content !== "hidden" && (!textContentOptions || content === "custom") && (
                 <>
-                  <label className="space-y-1">字体
+                  <label className="min-w-0 space-y-1">字体
                     <select className={SELECT_CLASS} value={text.font ?? ""}
                       onChange={(event) => patch({ font: event.target.value || undefined })}>
-                      {TEMPLATE_FONTS.map(({ file, label }) => <option key={file} value={file}>{label}</option>)}
+                      <option value="">模板默认</option>
+                      <optgroup label="内置字体">
+                        {TEMPLATE_FONTS.filter(({ file }) => file).map(({ file, label }) =>
+                          <option key={file} value={file}>{label}</option>)}
+                      </optgroup>
+                      {systemFonts.length > 0 && (
+                        <optgroup label="本机字体">
+                          {systemFonts.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                        </optgroup>
+                      )}
+                      {text.font && !TEMPLATE_FONTS.some(({ file }) => file === text.font) &&
+                        !systemFonts.some(({ id }) => id === text.font) && (
+                          <option value={text.font}>{text.font.replace(/^system:/, "")}</option>
+                        )}
                     </select>
                   </label>
                   <label className="space-y-1">字号比例（%）
@@ -116,7 +160,8 @@ export function TemplateSettings({
               {(content === "custom" || ["camera", "date", "gps", "place"].includes(content)) && (
                 <label className="col-span-2 space-y-1">
                   {content === "custom" ? "文字" : "缺少元数据时显示"}
-                  <Input className="h-8" placeholder={content === "place" ? "例如：中国·江苏" : undefined}
+                  <Input className="h-8" maxLength={textContentOptions ? 240 : undefined}
+                    placeholder={content === "place" ? "例如：中国·江苏" : undefined}
                     value={(content === "custom" ? text.value : text.fallback) ?? ""}
                     onChange={(event) => patch(content === "custom"
                       ? { value: event.target.value } : { fallback: event.target.value })} />

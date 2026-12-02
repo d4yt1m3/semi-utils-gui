@@ -23,6 +23,7 @@ export interface TopToolbarProps {
   activeIndex: number;
   activeTotal: number;
   comparing: boolean;
+  compareDisabled?: boolean;
   zoomActual: boolean;
   exportCount: number;
   exporting: boolean;
@@ -71,6 +72,7 @@ export function TopToolbar({
   activeIndex,
   activeTotal,
   comparing,
+  compareDisabled = false,
   zoomActual,
   exportCount,
   exporting,
@@ -166,6 +168,7 @@ export function TopToolbar({
               <TooltipTrigger asChild>
                 <Button
                   variant={comparing ? "secondary" : "ghost"}
+                  disabled={compareDisabled}
                   size="sm"
                   className={cn(
                     "h-8 gap-1.5 px-2.5 text-xs",

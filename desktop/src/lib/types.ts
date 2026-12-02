@@ -175,6 +175,8 @@ export interface StyleOverrides {
   exif_overrides?: ExifOverrides;
   /** The PNG signature that is stamped onto the photo. */
   signature?: SignatureSpec;
+  /** Preview side for the postcard, supplied only to the preview request. */
+  postcard_preview_side?: "front" | "back";
 }
 
 /** Result of `preview_image`, `get_thumbnail` and `render_watermark_preview`. */

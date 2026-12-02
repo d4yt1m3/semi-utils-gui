@@ -240,6 +240,8 @@ pub enum RegionKind {
     FilmFrame(&'static str),
     /// One of the four typography slots of a `glass_card` node.
     GlassCard(&'static str),
+    /// A typography slot of a `magazine_sidebar` node.
+    MagazineSidebar(&'static str),
     /// One of the `text_segments` of a `watermark_with_timestamp` node.
     TimestampSegment(usize),
 }
@@ -252,73 +254,73 @@ pub const TEXT_REGIONS: &[(&str, &[TextRegion])] = &[
     (
         "标准水印",
         &[
-            TextRegion { id: "left_top", label: "左上·相机", kind: RegionKind::WatermarkBlock("left_top") },
-            TextRegion { id: "left_bottom", label: "左下·镜头", kind: RegionKind::WatermarkBlock("left_bottom") },
-            TextRegion { id: "right_top", label: "右上·参数", kind: RegionKind::WatermarkBlock("right_top") },
-            TextRegion { id: "right_bottom", label: "右下·日期", kind: RegionKind::WatermarkBlock("right_bottom") },
+            TextRegion { id: "left_top", label: "左上", kind: RegionKind::WatermarkBlock("left_top") },
+            TextRegion { id: "left_bottom", label: "左下", kind: RegionKind::WatermarkBlock("left_bottom") },
+            TextRegion { id: "right_top", label: "右上", kind: RegionKind::WatermarkBlock("right_top") },
+            TextRegion { id: "right_bottom", label: "右下", kind: RegionKind::WatermarkBlock("right_bottom") },
         ],
     ),
     (
         "标准水印2",
         &[
-            TextRegion { id: "left_top", label: "左上·相机", kind: RegionKind::WatermarkBlock("left_top") },
-            TextRegion { id: "left_bottom", label: "左下·镜头", kind: RegionKind::WatermarkBlock("left_bottom") },
-            TextRegion { id: "right_top", label: "右上·参数", kind: RegionKind::WatermarkBlock("right_top") },
-            TextRegion { id: "right_bottom", label: "右下·日期", kind: RegionKind::WatermarkBlock("right_bottom") },
+            TextRegion { id: "left_top", label: "左上", kind: RegionKind::WatermarkBlock("left_top") },
+            TextRegion { id: "left_bottom", label: "左下", kind: RegionKind::WatermarkBlock("left_bottom") },
+            TextRegion { id: "right_top", label: "右上", kind: RegionKind::WatermarkBlock("right_top") },
+            TextRegion { id: "right_bottom", label: "右下", kind: RegionKind::WatermarkBlock("right_bottom") },
         ],
     ),
     (
         "小红书3比4画幅",
         &[
-            TextRegion { id: "left_top", label: "左上·相机", kind: RegionKind::WatermarkBlock("left_top") },
-            TextRegion { id: "left_bottom", label: "左下·镜头", kind: RegionKind::WatermarkBlock("left_bottom") },
-            TextRegion { id: "right_top", label: "右上·参数", kind: RegionKind::WatermarkBlock("right_top") },
-            TextRegion { id: "right_bottom", label: "右下·日期", kind: RegionKind::WatermarkBlock("right_bottom") },
+            TextRegion { id: "left_top", label: "左上", kind: RegionKind::WatermarkBlock("left_top") },
+            TextRegion { id: "left_bottom", label: "左下", kind: RegionKind::WatermarkBlock("left_bottom") },
+            TextRegion { id: "right_top", label: "右上", kind: RegionKind::WatermarkBlock("right_top") },
+            TextRegion { id: "right_bottom", label: "右下", kind: RegionKind::WatermarkBlock("right_bottom") },
         ],
     ),
     (
         "色卡画廊",
         &[
-            TextRegion { id: "left_top", label: "左上·相机", kind: RegionKind::WatermarkBlock("left_top") },
-            TextRegion { id: "left_bottom", label: "左下·镜头", kind: RegionKind::WatermarkBlock("left_bottom") },
-            TextRegion { id: "right_top", label: "右上·参数", kind: RegionKind::WatermarkBlock("right_top") },
-            TextRegion { id: "right_bottom", label: "右下·日期", kind: RegionKind::WatermarkBlock("right_bottom") },
+            TextRegion { id: "left_top", label: "左上", kind: RegionKind::WatermarkBlock("left_top") },
+            TextRegion { id: "left_bottom", label: "左下", kind: RegionKind::WatermarkBlock("left_bottom") },
+            TextRegion { id: "right_top", label: "右上", kind: RegionKind::WatermarkBlock("right_top") },
+            TextRegion { id: "right_bottom", label: "右下", kind: RegionKind::WatermarkBlock("right_bottom") },
         ],
     ),
     (
         "美术馆卡纸",
         &[
-            TextRegion { id: "left_top", label: "左上·相机", kind: RegionKind::WatermarkBlock("left_top") },
-            TextRegion { id: "left_bottom", label: "左下·镜头", kind: RegionKind::WatermarkBlock("left_bottom") },
-            TextRegion { id: "right_top", label: "右上·参数", kind: RegionKind::WatermarkBlock("right_top") },
-            TextRegion { id: "right_bottom", label: "右下·日期", kind: RegionKind::WatermarkBlock("right_bottom") },
+            TextRegion { id: "left_top", label: "左上", kind: RegionKind::WatermarkBlock("left_top") },
+            TextRegion { id: "left_bottom", label: "左下", kind: RegionKind::WatermarkBlock("left_bottom") },
+            TextRegion { id: "right_top", label: "右上", kind: RegionKind::WatermarkBlock("right_top") },
+            TextRegion { id: "right_bottom", label: "右下", kind: RegionKind::WatermarkBlock("right_bottom") },
         ],
     ),
     (
         "暗黑徕卡极简",
         &[
-            TextRegion { id: "left_top", label: "左上·相机", kind: RegionKind::WatermarkBlock("left_top") },
-            TextRegion { id: "left_bottom", label: "左下·镜头", kind: RegionKind::WatermarkBlock("left_bottom") },
-            TextRegion { id: "right_top", label: "右上·参数", kind: RegionKind::WatermarkBlock("right_top") },
-            TextRegion { id: "right_bottom", label: "右下·日期", kind: RegionKind::WatermarkBlock("right_bottom") },
+            TextRegion { id: "left_top", label: "左上", kind: RegionKind::WatermarkBlock("left_top") },
+            TextRegion { id: "left_bottom", label: "左下", kind: RegionKind::WatermarkBlock("left_bottom") },
+            TextRegion { id: "right_top", label: "右上", kind: RegionKind::WatermarkBlock("right_top") },
+            TextRegion { id: "right_bottom", label: "右下", kind: RegionKind::WatermarkBlock("right_bottom") },
         ],
     ),
     (
         "拍立得",
         &[
-            TextRegion { id: "left_top", label: "左上·相机", kind: RegionKind::WatermarkBlock("left_top") },
-            TextRegion { id: "left_bottom", label: "左下·参数", kind: RegionKind::WatermarkBlock("left_bottom") },
-            TextRegion { id: "right_top", label: "右上·日期", kind: RegionKind::WatermarkBlock("right_top") },
-            TextRegion { id: "right_bottom", label: "右下·文件名", kind: RegionKind::WatermarkBlock("right_bottom") },
+            TextRegion { id: "left_top", label: "左上", kind: RegionKind::WatermarkBlock("left_top") },
+            TextRegion { id: "left_bottom", label: "左下", kind: RegionKind::WatermarkBlock("left_bottom") },
+            TextRegion { id: "right_top", label: "右上", kind: RegionKind::WatermarkBlock("right_top") },
+            TextRegion { id: "right_bottom", label: "右下", kind: RegionKind::WatermarkBlock("right_bottom") },
         ],
     ),
     (
         "哈苏中画幅1比1",
         &[
-            TextRegion { id: "left_top", label: "左上·相机", kind: RegionKind::WatermarkBlock("left_top") },
-            TextRegion { id: "left_bottom", label: "左下·镜头", kind: RegionKind::WatermarkBlock("left_bottom") },
-            TextRegion { id: "right_top", label: "右上·参数", kind: RegionKind::WatermarkBlock("right_top") },
-            TextRegion { id: "right_bottom", label: "右下·日期", kind: RegionKind::WatermarkBlock("right_bottom") },
+            TextRegion { id: "left_top", label: "左上", kind: RegionKind::WatermarkBlock("left_top") },
+            TextRegion { id: "left_bottom", label: "左下", kind: RegionKind::WatermarkBlock("left_bottom") },
+            TextRegion { id: "right_top", label: "右上", kind: RegionKind::WatermarkBlock("right_top") },
+            TextRegion { id: "right_bottom", label: "右下", kind: RegionKind::WatermarkBlock("right_bottom") },
         ],
     ),
     (
@@ -333,10 +335,10 @@ pub const TEXT_REGIONS: &[(&str, &[TextRegion])] = &[
     (
         "135胶片底片",
         &[
-            TextRegion { id: "top_left", label: "左上·机型", kind: RegionKind::FilmFrame("top_left") },
-            TextRegion { id: "top_right", label: "右上·片种", kind: RegionKind::FilmFrame("top_right") },
-            TextRegion { id: "bottom_left", label: "左下·参数", kind: RegionKind::FilmFrame("bottom_left") },
-            TextRegion { id: "bottom_right", label: "右下·日期", kind: RegionKind::FilmFrame("bottom_right") },
+            TextRegion { id: "top_left", label: "左上", kind: RegionKind::FilmFrame("top_left") },
+            TextRegion { id: "top_right", label: "右上", kind: RegionKind::FilmFrame("top_right") },
+            TextRegion { id: "bottom_left", label: "左下", kind: RegionKind::FilmFrame("bottom_left") },
+            TextRegion { id: "bottom_right", label: "右下", kind: RegionKind::FilmFrame("bottom_right") },
         ],
     ),
     (
@@ -344,8 +346,8 @@ pub const TEXT_REGIONS: &[(&str, &[TextRegion])] = &[
         &[
             TextRegion { id: "title", label: "标题", kind: RegionKind::GlassCard("title") },
             TextRegion { id: "subtitle", label: "副标题", kind: RegionKind::GlassCard("subtitle") },
-            TextRegion { id: "right_top", label: "右上·参数", kind: RegionKind::GlassCard("right_top") },
-            TextRegion { id: "right_bottom", label: "右下·日期", kind: RegionKind::GlassCard("right_bottom") },
+            TextRegion { id: "right_top", label: "右上", kind: RegionKind::GlassCard("right_top") },
+            TextRegion { id: "right_bottom", label: "右下", kind: RegionKind::GlassCard("right_bottom") },
         ],
     ),
     (
@@ -374,6 +376,13 @@ pub const TEXT_REGIONS: &[(&str, &[TextRegion])] = &[
         ],
     ),
     (
+        "智能背景模糊",
+        &[
+            TextRegion { id: "title", label: "机型", kind: RegionKind::MultiRichTextNode(0) },
+            TextRegion { id: "caption", label: "参数", kind: RegionKind::RichTextNode(0) },
+        ],
+    ),
+    (
         "尼康专用背景模糊",
         &[
             TextRegion { id: "title", label: "机型", kind: RegionKind::MultiRichTextNode(0) },
@@ -399,6 +408,24 @@ pub const TEXT_REGIONS: &[(&str, &[TextRegion])] = &[
         &[
             TextRegion { id: "folder", label: "文件夹名", kind: RegionKind::TimestampSegment(0) },
             TextRegion { id: "timestamp", label: "时间", kind: RegionKind::TimestampSegment(2) },
+        ],
+    ),
+    (
+        "65比24全景留边",
+        &[
+        ],
+    ),
+    (
+        "橙色日期压印",
+        &[
+            TextRegion { id: "date", label: "日期压印", kind: RegionKind::RichTextNode(0) },
+        ],
+    ),
+    (
+        "杂志边栏",
+        &[
+            TextRegion { id: "title", label: "标题", kind: RegionKind::MagazineSidebar("title") },
+            TextRegion { id: "subtitle", label: "小字", kind: RegionKind::MagazineSidebar("subtitle") },
         ],
     ),
 ];
@@ -455,6 +482,8 @@ pub enum VisualTarget {
     FilmFrame,
     /// The `glass_card` node of the template.
     GlassCard,
+    Alignment,
+    MagazineSidebar,
     /// The `color_palette` node of the template.
     ColorPalette,
     /// The `concat` node of the template.
@@ -995,6 +1024,39 @@ pub const VISUAL_PARAMS: &[(&str, &[VisualParam])] = &[
         ],
     ),
     (
+        "智能背景模糊",
+        &[
+            VisualParam {
+                id: "blur_brand",
+                label: "相机风格",
+                kind: VisualKind::Enum,
+                default: VisualValue::Enum("auto"),
+                target: VisualTarget::RichText,
+            },
+            VisualParam {
+                id: "corner_radius_vh",
+                label: "圆角半径 (% 高)",
+                kind: VisualKind::Number,
+                default: VisualValue::Number(2.0),
+                target: VisualTarget::RoundedCorner,
+            },
+            VisualParam {
+                id: "shadow_radius_vh",
+                label: "阴影半径 (% 高)",
+                kind: VisualKind::Number,
+                default: VisualValue::Number(1.0),
+                target: VisualTarget::Shadow,
+            },
+            VisualParam {
+                id: "blur_radius_vh",
+                label: "背景模糊半径 (% 高)",
+                kind: VisualKind::Number,
+                default: VisualValue::Number(3.0),
+                target: VisualTarget::Blur,
+            },
+        ],
+    ),
+    (
         "尼康专用背景模糊",
         &[
             VisualParam {
@@ -1102,6 +1164,56 @@ pub const VISUAL_PARAMS: &[(&str, &[VisualParam])] = &[
                 kind: VisualKind::Color,
                 default: VisualValue::Color("#E88D34"),
                 target: VisualTarget::RichText,
+            },
+        ],
+    ),
+    (
+        "65比24全景留边",
+        &[
+            VisualParam {
+                id: "canvas_backdrop",
+                label: "画幅底色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#171717"),
+                target: VisualTarget::CanvasFit,
+            },
+            VisualParam {
+                id: "canvas_padding_vh",
+                label: "留白 (% 画幅高)",
+                kind: VisualKind::Number,
+                default: VisualValue::Number(4.0),
+                target: VisualTarget::CanvasFit,
+            },
+        ],
+    ),
+    (
+        "橙色日期压印",
+        &[
+            VisualParam {
+                id: "date_inset",
+                label: "边距 (% 高)",
+                kind: VisualKind::Number,
+                default: VisualValue::Number(4.0),
+                target: VisualTarget::Alignment,
+            },
+        ],
+    ),
+    (
+        "杂志边栏",
+        &[
+            VisualParam {
+                id: "sidebar_width",
+                label: "栏宽 (% 原图宽)",
+                kind: VisualKind::Number,
+                default: VisualValue::Number(32.0),
+                target: VisualTarget::MagazineSidebar,
+            },
+            VisualParam {
+                id: "sidebar_color",
+                label: "栏底色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#F7F2E9"),
+                target: VisualTarget::MagazineSidebar,
             },
         ],
     ),
@@ -1389,6 +1501,9 @@ fn apply_text_settings(
                 }
                 RegionKind::GlassCard(key) => {
                     apply_to_composite_text(node, "glass_card", key, setting, resolved.as_deref());
+                }
+                RegionKind::MagazineSidebar(key) => {
+                    apply_to_composite_text(node, "magazine_sidebar", key, setting, resolved.as_deref());
                 }
                 RegionKind::TimestampSegment(index) => {
                     apply_to_timestamp_segment(node, index, setting, resolved.as_deref());
@@ -1773,6 +1888,8 @@ fn target_matches(target: VisualTarget, node: &Json) -> bool {
         VisualTarget::Blur => processor == "blur",
         VisualTarget::FilmFrame => processor == "film_frame",
         VisualTarget::GlassCard => processor == "glass_card",
+        VisualTarget::Alignment => processor == "alignment",
+        VisualTarget::MagazineSidebar => processor == "magazine_sidebar",
         VisualTarget::ColorPalette => processor == "color_palette",
         VisualTarget::Concat => processor == "concat",
         // The text nodes carry their own colour — but a `watermark` node
@@ -1886,6 +2003,8 @@ fn apply_visual_param(
                 "margin_vh" => {
                     set_ratio(node, "margin_vh", number);
                 }
+                "date_inset" => set_ratio(node, "inset_vh", number),
+                "sidebar_width" => set_ratio(node, "sidebar_width", number),
                 "tint_opacity" => set_ratio(node, "tint_opacity", number),
                 "card_height_vh" => {
                     set_ratio(node, "card_height_vh", number);
@@ -1924,6 +2043,7 @@ fn apply_visual_param(
                 "canvas_backdrop" => {
                     set_color(node, "color", &color);
                 }
+                "sidebar_color" => set_color(node, "sidebar_color", &color),
                 // The colour of the paper / the frame (`margin`).
                 "frame_color" => {
                     set_color(node, "color", &color);
@@ -2221,11 +2341,10 @@ mod tests {
 
     #[test]
     fn every_builtin_template_has_regions_and_params() {
-        assert_eq!(TEXT_REGIONS.len(), 19);
-        assert_eq!(VISUAL_PARAMS.len(), 19);
+        assert_eq!(TEXT_REGIONS.len(), VISUAL_PARAMS.len());
         for (name, regions) in TEXT_REGIONS {
             assert!(visual_params(name).is_some(), "{name} has no visual params");
-            assert!(!regions.is_empty(), "{name} has no text regions");
+            assert_eq!(regions.is_empty(), *name == "65比24全景留边", "{name}");
             let mut ids: Vec<&str> = regions.iter().map(|region| region.id).collect();
             ids.sort_unstable();
             let count = ids.len();

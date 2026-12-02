@@ -10,6 +10,7 @@ import {
   saveConfig as saveConfigCommand,
 } from "@/lib/tauri";
 import type { AppConfigResponse } from "@/lib/types";
+import { LEGACY_BLUR_TEMPLATES, SMART_BLUR_TEMPLATE } from "@/lib/templates";
 
 export interface ConfigDraft {
   input_folder: string;
@@ -103,9 +104,18 @@ export function useConfig() {
     try {
       const cfg = await getConfig();
       setConfig(cfg);
-      setDraft(toDraft(cfg));
+      const names = await refreshTemplates();
+      const nextDraft = toDraft(cfg);
+      if (LEGACY_BLUR_TEMPLATES.has(cfg.template_name) && names?.includes(SMART_BLUR_TEMPLATE)) {
+        try {
+          nextDraft.template = await getTemplate(SMART_BLUR_TEMPLATE);
+          nextDraft.template_name = SMART_BLUR_TEMPLATE;
+        } catch {
+          // Retain the old selection if the new template cannot be loaded.
+        }
+      }
+      setDraft(nextDraft);
       setError(null);
-      await refreshTemplates();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setTemplates([]);

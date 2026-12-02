@@ -582,14 +582,16 @@ fn remove_node(nodes: &mut Vec<Json>, index: usize) {
     if index >= nodes.len() {
         return;
     }
-    nodes.remove(index);
-    remap_selects(nodes, |value| {
+    let removed = nodes.remove(index);
+    let inputs = select_list(removed.get("select")).unwrap_or_else(|| vec![index as i64]);
+    rewrite_selects(nodes, |value, mapped| {
         if value <= index as i64 {
-            Some(value)
+            mapped.push(value);
         } else if value == index as i64 + 1 {
-            None
+            // Bypass the disabled filter so consumers still receive the photo.
+            mapped.extend(inputs.iter().copied());
         } else {
-            Some(value - 1)
+            mapped.push(value - 1);
         }
     });
 }
@@ -597,27 +599,21 @@ fn remove_node(nodes: &mut Vec<Json>, index: usize) {
 /// Inserts a node and fixes the `select` indices of the existing nodes.
 fn insert_node(nodes: &mut Vec<Json>, index: usize, node: Json) {
     let index = index.min(nodes.len());
-    remap_selects(nodes, |value| {
-        if value <= index as i64 {
-            Some(value)
-        } else {
-            Some(value + 1)
-        }
+    rewrite_selects(nodes, |value, mapped| {
+        mapped.push(if value <= index as i64 { value } else { value + 1 });
     });
     nodes.insert(index, node);
 }
 
 /// Rewrites the `select` indices of every node.
-fn remap_selects(nodes: &mut [Json], remap: impl Fn(i64) -> Option<i64>) {
+fn rewrite_selects(nodes: &mut [Json], remap: impl Fn(i64, &mut Vec<i64>)) {
     for node in nodes.iter_mut() {
         let Some(indices) = select_list(node.get("select")) else {
             continue;
         };
         let mut mapped = Vec::new();
         for index in indices {
-            if let Some(value) = remap(index) {
-                mapped.push(value);
-            }
+            remap(index, &mut mapped);
         }
         if mapped.is_empty() {
             mapped.push(0);
@@ -779,6 +775,7 @@ mod tests {
             fonts_dir: std::path::PathBuf::from("."),
             logos_dir: std::path::PathBuf::from("."),
             signatures_dir: std::path::PathBuf::from("."),
+            postcard_emblems_dir: std::path::PathBuf::from("."),
             cache_dir: std::path::PathBuf::from("."),
             config_path: std::path::PathBuf::from("config.ini"),
         }
@@ -881,6 +878,23 @@ mod tests {
         let result = apply_style_overrides(&nodes, Some(&overrides), Some(1000), Some(500));
         assert_eq!(result.len(), 1);
         assert_eq!(result[0]["processor_name"], "watermark");
+    }
+
+    #[test]
+    fn disabling_shadow_and_rounded_corners_preserves_the_foreground_selection() {
+        let nodes = vec![
+            json!({"processor_name": "rounded_corner"}),
+            json!({"processor_name": "shadow"}),
+            json!({"processor_name": "rich_text"}),
+            json!({"processor_name": "concat", "select": [2, 3]}),
+        ];
+        for (overrides, expected) in [
+            (json!({"enable_shadow": false}), "[1,2]"),
+            (json!({"enable_shadow": false, "enable_rounded_corner": false}), "[0,1]"),
+        ] {
+            let result = apply_style_overrides(&nodes, Some(&overrides), None, None);
+            assert_eq!(result.last().unwrap()["select"], expected);
+        }
     }
 
     #[test]

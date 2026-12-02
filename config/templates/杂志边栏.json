@@ -1,0 +1,9 @@
+[
+  {
+    "processor_name": "magazine_sidebar",
+    "sidebar_color": "#F7F2E9",
+    "sidebar_width": 32.0,
+    "title": "{{ ((exif.CameraModelName or exif.Model or '') | replace('_', ' ') | tojson)[1:-1] }}",
+    "subtitle": "{{ ((((exif.DateTimeOriginal or exif.CreateDate or exif.DigitalCreationDate or exif.DateCreated or '')[:10]) | replace(':', '.') | replace('-', '.')) | tojson)[1:-1] }}"
+  }
+]

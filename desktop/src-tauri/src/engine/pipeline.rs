@@ -288,6 +288,7 @@ pub fn start_process(
         if name == "resize"
             && index + 2 < contexts.len()
             && contexts[index + 1].processor_name() == "alignment"
+            && !contexts[index + 1].contains("inset_vh")
             && contexts[index + 2].processor_name() == "crop"
             && !contexts[index].contains("select")
             && !contexts[index].contains("buffer_path")
@@ -339,6 +340,7 @@ pub fn start_process(
 
         // Peephole Fusion A: `alignment -> crop`
         if name == "alignment"
+            && !contexts[index].contains("inset_vh")
             && index + 1 < contexts.len()
             && contexts[index + 1].processor_name() == "crop"
             && !contexts[index + 1].contains("select")
@@ -510,6 +512,7 @@ mod tests {
             fonts_dir: std::path::PathBuf::from("."),
             logos_dir: std::path::PathBuf::from("."),
             signatures_dir: std::path::PathBuf::from("."),
+            postcard_emblems_dir: std::path::PathBuf::from("."),
             cache_dir: std::path::PathBuf::from("."),
             config_path: std::path::PathBuf::from("config.ini"),
         }

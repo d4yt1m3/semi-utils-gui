@@ -31,7 +31,7 @@ fn test_photo() -> PathBuf {
     repo_root().join("static/standard1.jpeg")
 }
 
-/// The names of the nine built-in templates.
+/// The reference templates exercised at full resolution.
 const TEMPLATES: &[&str] = &[
     "标准水印",
     "标准水印2",
@@ -42,6 +42,9 @@ const TEMPLATES: &[&str] = &[
     "右下角参数",
     "文件夹名+右下角参数",
     "logo居中",
+    "65比24全景留边",
+    "橙色日期压印",
+    "杂志边栏",
 ];
 
 /// Collects the events of a batch.

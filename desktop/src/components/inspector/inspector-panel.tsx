@@ -5,6 +5,8 @@ import { ExportSettings } from "@/components/inspector/export-settings";
 import { PhotoInfo } from "@/components/inspector/photo-info";
 import { type EditScope, StyleTweaks } from "@/components/inspector/style-tweaks";
 import { TemplateSettings } from "@/components/inspector/template-settings";
+import { PostcardSettings } from "@/components/inspector/postcard-settings";
+import { POSTCARD_TEMPLATE } from "@/lib/templates";
 import { TemplateGallery } from "@/components/inspector/template-gallery";
 import { PromptDialog } from "@/components/dialogs";
 import { TemplateSourceDialog } from "@/components/template-source-dialog";
@@ -34,6 +36,8 @@ export interface InspectorPanelProps {
 
   overrides: StyleOverrides;
   templateSettings: TemplateSettingsValue;
+  canResetTemplateSettings: boolean;
+  onResetTemplateSettings: () => void;
   onTemplateSettingsChange: (value: TemplateSettingsValue) => void;
   editScope: EditScope;
   hasPhotoOverride: boolean;
@@ -79,6 +83,8 @@ export function InspectorPanel({
   signatureSettings,
   overrides,
   templateSettings,
+  canResetTemplateSettings,
+  onResetTemplateSettings,
   onTemplateSettingsChange,
   editScope,
   hasPhotoOverride,
@@ -110,6 +116,7 @@ export function InspectorPanel({
   onRevealPhoto,
 }: InspectorPanelProps) {
   const styleSchema = getStyleSchema(activeTemplate);
+  const isPostcard = activeTemplate === POSTCARD_TEMPLATE;
   const [tab, setTab] = React.useState<InspectorTab>("style");
   const [sourceOpen, setSourceOpen] = React.useState(false);
   const [promptMode, setPromptMode] = React.useState<"new" | "saveAs" | null>(
@@ -180,19 +187,23 @@ export function InspectorPanel({
                 hasPhotoOverride={hasPhotoOverride}
                 onEditScopeChange={onEditScopeChange}
                 onChange={onOverridesChange}
-                onReset={onOverridesReset}
+                onReset={isPostcard ? onResetTemplateSettings : onOverridesReset}
                 palette={activePalette}
                 lockedPalette={lockedPalette}
                 onToggleLockPalette={onToggleLockPalette}
+                showCommonControls={!isPostcard}
+                resetAvailable={isPostcard && canResetTemplateSettings}
               >
-                {styleSchema && (
+                {isPostcard ? (
+                  <PostcardSettings value={templateSettings} onChange={onTemplateSettingsChange} />
+                ) : styleSchema && (
                   <TemplateSettings key={activeTemplate} schema={styleSchema}
                     value={templateSettings} onChange={onTemplateSettingsChange} />
                 )}
               </StyleTweaks>
             </section>
 
-            <section className="space-y-2 border-t border-studio-hairline pt-4">
+            {!isPostcard && <section className="space-y-2 border-t border-studio-hairline pt-4">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 模板源码
               </h3>
@@ -225,7 +236,7 @@ export function InspectorPanel({
                   另存为
                 </Button>
               </div>
-            </section>
+            </section>}
             </>}
           </div>
         ) : tab === "export" ? (

@@ -1,0 +1,10 @@
+[
+  {
+    "processor_name": "canvas_fit",
+    "ratio": "65:24",
+    "fit_inside": true,
+    "backdrop": "solid",
+    "color": "#171717",
+    "padding_vh": 4.0
+  }
+]

@@ -12,6 +12,7 @@
 //!   `ImageDraw.text` does it (the colour is premultiplied with the coverage).
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use ab_glyph::{point, Font, FontVec, Glyph, OutlinedGlyph, PxScale, ScaleFont};
 
@@ -34,11 +35,81 @@ impl LoadedFont {
     }
 }
 
+const SYSTEM_FONT_PREFIX: &str = "system:";
+
+#[derive(serde::Serialize)]
+pub struct SystemFont {
+    id: String,
+    label: String,
+}
+
+fn system_fonts() -> &'static fontdb::Database {
+    static FONTS: OnceLock<fontdb::Database> = OnceLock::new();
+    FONTS.get_or_init(|| {
+        let mut fonts = fontdb::Database::new();
+        fonts.load_system_fonts();
+        fonts
+    })
+}
+
+pub fn list_system_fonts() -> Vec<SystemFont> {
+    let mut names = std::collections::HashSet::new();
+    system_fonts()
+        .faces()
+        .filter_map(|face| {
+            let name = face.post_script_name.as_str();
+            if name.is_empty() || name.starts_with('.') || !names.insert(name) {
+                return None;
+            }
+            let family = face
+                .families
+                .iter()
+                .find(|(family, _)| {
+                    family
+                        .chars()
+                        .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+                })
+                .or_else(|| face.families.first())
+                .map(|(family, _)| family.as_str())
+                .unwrap_or(name);
+            let label = if family == name {
+                name.to_owned()
+            } else {
+                format!("{family} ({name})")
+            };
+            Some(SystemFont {
+                id: format!("{SYSTEM_FONT_PREFIX}{name}"),
+                label,
+            })
+        })
+        .collect()
+}
+
+fn load_system_font(name: &str, fonts_dir: &Path) -> Option<LoadedFont> {
+    let database = system_fonts();
+    let face = database
+        .faces()
+        .find(|face| face.post_script_name == name)?;
+    let font = database
+        .with_face_data(face.id, |bytes, index| {
+            FontVec::try_from_vec_and_index(bytes.to_vec(), index)
+        })?
+        .ok()?;
+    Some(LoadedFont {
+        font,
+        fonts_dir: fonts_dir.to_path_buf(),
+    })
+}
+
 /// Loads a font, falling back to a bundled font when the requested one is
 /// missing (the same fallback chain as `processor.generators.load_font`).
 pub fn load_font(font_path: Option<&str>, fonts_dir: &Path) -> Result<LoadedFont, String> {
     if let Some(requested) = font_path {
-        if !requested.trim().is_empty() {
+        if let Some(name) = requested.strip_prefix(SYSTEM_FONT_PREFIX) {
+            if let Some(font) = load_system_font(name, fonts_dir) {
+                return Ok(font);
+            }
+        } else if !requested.trim().is_empty() {
             let mut candidate = PathBuf::from(requested);
             if !candidate.is_absolute() {
                 candidate = fonts_dir.join(requested);
@@ -90,6 +161,71 @@ struct PositionedGlyph {
     outlined: OutlinedGlyph,
     min_x: i64,
     min_y: i64,
+}
+
+/// Wrap a caption with glyph advances, including the CJK fallback used to draw it.
+pub(crate) fn wrap_caption(
+    text: &str,
+    font: &LoadedFont,
+    width: u32,
+    ink_height: u32,
+    max_lines: usize,
+) -> Vec<String> {
+    if max_lines == 0 {
+        return Vec::new();
+    }
+    let scaled = font.font().as_scaled(PxScale::from(BASE_FONT_SIZE));
+    let fallback = text.chars().any(|ch| !ch.is_control() && scaled.glyph_id(ch).0 == 0)
+        .then(|| load_font_file(
+            &font.fonts_dir.join("AlibabaPuHuiTi-2-45-Light.otf"),
+            &font.fonts_dir,
+        ))
+        .flatten();
+    let fallback = fallback.as_ref().map(|font| font.font().as_scaled(scaled.scale()));
+    let advance = |ch| {
+        let id = scaled.glyph_id(ch);
+        fallback.as_ref().filter(|_| id.0 == 0)
+            .map_or_else(|| scaled.h_advance(id), |font| font.h_advance(font.glyph_id(ch)))
+    };
+    let limit = width as f32 * BASE_FONT_SIZE * 0.7 / ink_height.max(1) as f32;
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    let mut used = 0.0;
+    for paragraph in text.lines() {
+        for word in paragraph.split_whitespace() {
+            let word_width: f32 = word.chars().map(advance).sum();
+            if !line.is_empty() && used + advance(' ') + word_width > limit {
+                lines.push(std::mem::take(&mut line));
+                used = 0.0;
+            }
+            if !line.is_empty() {
+                line.push(' ');
+                used += advance(' ');
+            }
+            for ch in word.chars() {
+                if lines.len() == max_lines {
+                    lines.last_mut().unwrap().push('…');
+                    return lines;
+                }
+                let glyph_width = advance(ch);
+                if !line.is_empty() && used + glyph_width > limit {
+                    lines.push(std::mem::take(&mut line));
+                    if lines.len() == max_lines {
+                        lines.last_mut().unwrap().push('…');
+                        return lines;
+                    }
+                    used = 0.0;
+                }
+                line.push(ch);
+                used += glyph_width;
+            }
+        }
+        if !line.is_empty() {
+            lines.push(std::mem::take(&mut line));
+        }
+        used = 0.0;
+    }
+    lines
 }
 
 /// Renders a text into an image.

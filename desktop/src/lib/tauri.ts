@@ -47,6 +47,13 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 /* Commands                                                            */
 /* ------------------------------------------------------------------ */
 
+export interface SystemFont {
+  id: string;
+  label: string;
+}
+
+export const listSystemFonts = () => call<SystemFont[]>("list_system_fonts");
+
 /** Reads the persisted configuration of the application. */
 export const getConfig = () => call<AppConfigResponse>("get_config");
 
@@ -96,6 +103,14 @@ export const previewImage = (path: string) =>
 /** Renders the live watermarked preview of a photo. */
 export const renderWatermarkPreview = (payload: RenderPreviewPayload) =>
   call<PreviewImageResponse>("render_watermark_preview", { payload });
+
+export interface PostcardEmblem {
+  id: string;
+  name: string;
+}
+
+export const listPostcardEmblems = () => call<PostcardEmblem[]>("list_postcard_emblems");
+export const pickPostcardEmblem = () => call<PostcardEmblem | null>("pick_postcard_emblem");
 
 /** Returns the EXIF data of an image. */
 export const getImageExif = (path: string) =>

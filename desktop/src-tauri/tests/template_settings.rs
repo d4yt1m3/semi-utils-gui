@@ -32,7 +32,7 @@ fn test_photo() -> PathBuf {
     repo_root().join("static/standard1.jpeg")
 }
 
-/// The names of all 19 built-in templates.
+/// The names of all built-in templates.
 const ALL_TEMPLATES: &[&str] = &[
     "标准水印",
     "标准水印2",
@@ -40,6 +40,7 @@ const ALL_TEMPLATES: &[&str] = &[
     "索尼专用背景模糊",
     "富士专用背景模糊",
     "背景模糊",
+    "智能背景模糊",
     "右下角参数",
     "文件夹名+右下角参数",
     "logo居中",
@@ -53,6 +54,9 @@ const ALL_TEMPLATES: &[&str] = &[
     "哈苏中画幅1比1",
     "电影宽银幕",
     "暗房黑边留白",
+    "65比24全景留边",
+    "橙色日期压印",
+    "杂志边栏",
 ];
 
 /// Every built-in template has text regions and visual parameters.
@@ -60,11 +64,10 @@ const ALL_TEMPLATES: &[&str] = &[
 fn every_builtin_template_has_a_style_schema() {
     use semi_utils_desktop_lib::engine::template_settings::{text_regions, visual_params};
 
-    assert_eq!(ALL_TEMPLATES.len(), 19);
     for name in ALL_TEMPLATES {
         let regions = text_regions(name)
             .unwrap_or_else(|| panic!("the template {name} has no text regions"));
-        assert!(!regions.is_empty(), "the template {name} has no text regions");
+        assert_eq!(regions.is_empty(), *name == "65比24全景留边", "{name}");
 
         let params = visual_params(name)
             .unwrap_or_else(|| panic!("the template {name} has no visual parameters"));

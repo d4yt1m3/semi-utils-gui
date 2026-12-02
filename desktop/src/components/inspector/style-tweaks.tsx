@@ -27,6 +27,8 @@ export interface StyleTweaksProps {
   lockedPalette: string[] | undefined;
   onToggleLockPalette: () => void;
   children?: ReactNode;
+  showCommonControls?: boolean;
+  resetAvailable?: boolean;
 }
 
 const ASPECT_RATIOS: { id: AspectRatioPreset; label: string }[] = [
@@ -86,6 +88,8 @@ export function StyleTweaks({
   lockedPalette,
   onToggleLockPalette,
   children,
+  showCommonControls = true,
+  resetAvailable = false,
 }: StyleTweaksProps) {
   const rounded = overrides.enable_rounded_corner ?? false;
   const radius = overrides.rounded_radius_vh ?? 1.2;
@@ -97,7 +101,7 @@ export function StyleTweaks({
     ? lockedPalette!
     : palette?.colors ?? [];
 
-  const dirty =
+  const dirty = resetAvailable || (showCommonControls && (
     overrides.enable_rounded_corner !== undefined ||
     overrides.enable_shadow !== undefined ||
     overrides.enable_blur_bg !== undefined ||
@@ -105,7 +109,7 @@ export function StyleTweaks({
     (overrides.aspect_ratio !== undefined &&
       overrides.aspect_ratio !== "original") ||
     overrides.backdrop_mode !== undefined ||
-    isPaletteLocked;
+    isPaletteLocked));
 
   return (
     <div className="space-y-4">
@@ -162,6 +166,7 @@ export function StyleTweaks({
         </div>
       ) : null}
 
+      {showCommonControls && <>
       {/* Non-cropping social aspect ratio */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
@@ -310,6 +315,7 @@ export function StyleTweaks({
           className="h-8 text-xs"
         />
       </div>
+      </>}
       {children}
     </div>
   );

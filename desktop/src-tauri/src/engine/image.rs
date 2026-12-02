@@ -566,6 +566,10 @@ impl Img {
     /// Python implementation; the pure Rust encoder always writes 4:4:4
     /// chroma (which is lossless with respect to the chroma planes).
     pub fn encode_jpeg(&self, quality: u8, _subsampling: u8) -> Result<Vec<u8>, String> {
+        self.encode_jpeg_with_dpi(quality, None)
+    }
+
+    pub(crate) fn encode_jpeg_with_dpi(&self, quality: u8, dpi: Option<u16>) -> Result<Vec<u8>, String> {
         let rgb = self.flatten_rgb([255, 255, 255, 255]);
         let rgb_image = image::RgbImage::from_raw(rgb.width, rgb.height, rgb.to_rgb_bytes())
             .ok_or_else(|| "无法创建 RGB 图像".to_string())?;
@@ -574,6 +578,9 @@ impl Img {
         {
             let mut encoder =
                 image::codecs::jpeg::JpegEncoder::new_with_quality(&mut cursor, quality.clamp(1, 100));
+            if let Some(dpi) = dpi {
+                encoder.set_pixel_density(image::codecs::jpeg::PixelDensity::dpi(dpi));
+            }
             encoder
                 .encode(
                     &rgb_image,

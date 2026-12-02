@@ -8,7 +8,7 @@
  *
  * ```ts
  * const schema = getStyleSchema("标准水印");
- * // schema.text  → [{ id: "left_top", label: "左上·相机" }, …]
+ * // schema.text  → [{ id: "left_top", label: "左上" }, …]
  * // schema.visual → [{ id: "background_color", label: "水印底色", type: "color", … }]
  * ```
  *
@@ -143,10 +143,10 @@ export const TEXT_CONTENT_LABELS: Record<TextContent, string> = {
 export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
   "标准水印": {
     text: [
-      { id: "left_top", label: "左上·相机" },
-      { id: "left_bottom", label: "左下·镜头" },
-      { id: "right_top", label: "右上·参数" },
-      { id: "right_bottom", label: "右下·日期" },
+      { id: "left_top", label: "左上" },
+      { id: "left_bottom", label: "左下" },
+      { id: "right_top", label: "右上" },
+      { id: "right_bottom", label: "右下" },
     ],
     visual: [
       {
@@ -171,10 +171,10 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
   },
   "标准水印2": {
     text: [
-      { id: "left_top", label: "左上·相机" },
-      { id: "left_bottom", label: "左下·镜头" },
-      { id: "right_top", label: "右上·参数" },
-      { id: "right_bottom", label: "右下·日期" },
+      { id: "left_top", label: "左上" },
+      { id: "left_bottom", label: "左下" },
+      { id: "right_top", label: "右上" },
+      { id: "right_bottom", label: "右下" },
     ],
     visual: [
       {
@@ -217,10 +217,10 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
   },
   "小红书3比4画幅": {
     text: [
-      { id: "left_top", label: "左上·相机" },
-      { id: "left_bottom", label: "左下·镜头" },
-      { id: "right_top", label: "右上·参数" },
-      { id: "right_bottom", label: "右下·日期" },
+      { id: "left_top", label: "左上" },
+      { id: "left_bottom", label: "左下" },
+      { id: "right_top", label: "右上" },
+      { id: "right_bottom", label: "右下" },
     ],
     visual: [
       {
@@ -266,10 +266,10 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
   },
   "色卡画廊": {
     text: [
-      { id: "left_top", label: "左上·相机" },
-      { id: "left_bottom", label: "左下·镜头" },
-      { id: "right_top", label: "右上·参数" },
-      { id: "right_bottom", label: "右下·日期" },
+      { id: "left_top", label: "左上" },
+      { id: "left_bottom", label: "左下" },
+      { id: "right_top", label: "右上" },
+      { id: "right_bottom", label: "右下" },
     ],
     visual: [
       {
@@ -307,10 +307,10 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
   },
   "美术馆卡纸": {
     text: [
-      { id: "left_top", label: "左上·相机" },
-      { id: "left_bottom", label: "左下·镜头" },
-      { id: "right_top", label: "右上·参数" },
-      { id: "right_bottom", label: "右下·日期" },
+      { id: "left_top", label: "左上" },
+      { id: "left_bottom", label: "左下" },
+      { id: "right_top", label: "右上" },
+      { id: "right_bottom", label: "右下" },
     ],
     visual: [
       {
@@ -344,10 +344,10 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
   },
   "暗黑徕卡极简": {
     text: [
-      { id: "left_top", label: "左上·相机" },
-      { id: "left_bottom", label: "左下·镜头" },
-      { id: "right_top", label: "右上·参数" },
-      { id: "right_bottom", label: "右下·日期" },
+      { id: "left_top", label: "左上" },
+      { id: "left_bottom", label: "左下" },
+      { id: "right_top", label: "右上" },
+      { id: "right_bottom", label: "右下" },
     ],
     visual: [
       {
@@ -372,10 +372,10 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
   },
   "拍立得": {
     text: [
-      { id: "left_top", label: "左上·相机" },
-      { id: "left_bottom", label: "左下·参数" },
-      { id: "right_top", label: "右上·日期" },
-      { id: "right_bottom", label: "右下·文件名" },
+      { id: "left_top", label: "左上" },
+      { id: "left_bottom", label: "左下" },
+      { id: "right_top", label: "右上" },
+      { id: "right_bottom", label: "右下" },
     ],
     visual: [
       {
@@ -394,10 +394,10 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
   },
   "哈苏中画幅1比1": {
     text: [
-      { id: "left_top", label: "左上·相机" },
-      { id: "left_bottom", label: "左下·镜头" },
-      { id: "right_top", label: "右上·参数" },
-      { id: "right_bottom", label: "右下·日期" },
+      { id: "left_top", label: "左上" },
+      { id: "left_bottom", label: "左下" },
+      { id: "right_top", label: "右上" },
+      { id: "right_bottom", label: "右下" },
     ],
     visual: [
       {
@@ -462,10 +462,10 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
   },
   "135胶片底片": {
     text: [
-      { id: "top_left", label: "左上·机型" },
-      { id: "top_right", label: "右上·片种" },
-      { id: "bottom_left", label: "左下·参数" },
-      { id: "bottom_right", label: "右下·日期" },
+      { id: "top_left", label: "左上" },
+      { id: "top_right", label: "右上" },
+      { id: "bottom_left", label: "左下" },
+      { id: "bottom_right", label: "右下" },
     ],
     visual: [
       {
@@ -507,8 +507,8 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
     text: [
       { id: "title", label: "标题" },
       { id: "subtitle", label: "副标题" },
-      { id: "right_top", label: "右上·参数" },
-      { id: "right_bottom", label: "右下·日期" },
+      { id: "right_top", label: "右上" },
+      { id: "right_bottom", label: "右下" },
     ],
     visual: [
       {
@@ -674,6 +674,48 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
       },
     ],
   },
+  "智能背景模糊": {
+    text: [
+      { id: "title", label: "机型" },
+      { id: "caption", label: "参数" },
+    ],
+    visual: [
+      {
+        id: "blur_brand",
+        label: "相机风格",
+        type: "enum",
+        default: "auto",
+        options: ["auto", "generic", "nikon", "sony", "fujifilm"],
+      },
+      {
+        id: "corner_radius_vh",
+        label: "圆角半径 (% 高)",
+        type: "number",
+        default: 2.0,
+        min: 0.0,
+        max: 10.0,
+        step: 0.1,
+      },
+      {
+        id: "shadow_radius_vh",
+        label: "阴影半径 (% 高)",
+        type: "number",
+        default: 1.0,
+        min: 0.0,
+        max: 10.0,
+        step: 0.1,
+      },
+      {
+        id: "blur_radius_vh",
+        label: "背景模糊半径 (% 高)",
+        type: "number",
+        default: 3.0,
+        min: 0.0,
+        max: 15.0,
+        step: 0.1,
+      },
+    ],
+  },
   "尼康专用背景模糊": {
     text: [
       { id: "title", label: "机型" },
@@ -808,6 +850,66 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
         label: "文字颜色",
         type: "color",
         default: "#E88D34",
+      },
+    ],
+  },
+  "65比24全景留边": {
+    text: [
+    ],
+    visual: [
+      {
+        id: "canvas_backdrop",
+        label: "画幅底色",
+        type: "color",
+        default: "#171717",
+      },
+      {
+        id: "canvas_padding_vh",
+        label: "留白 (% 画幅高)",
+        type: "number",
+        default: 4.0,
+        min: 0.0,
+        max: 20.0,
+        step: 0.5,
+      },
+    ],
+  },
+  "橙色日期压印": {
+    text: [
+      { id: "date", label: "日期压印" },
+    ],
+    visual: [
+      {
+        id: "date_inset",
+        label: "边距 (% 高)",
+        type: "number",
+        default: 4.0,
+        min: 0.0,
+        max: 15.0,
+        step: 0.5,
+      },
+    ],
+  },
+  "杂志边栏": {
+    text: [
+      { id: "title", label: "标题" },
+      { id: "subtitle", label: "小字" },
+    ],
+    visual: [
+      {
+        id: "sidebar_width",
+        label: "栏宽 (% 原图宽)",
+        type: "number",
+        default: 32.0,
+        min: 15.0,
+        max: 55.0,
+        step: 1.0,
+      },
+      {
+        id: "sidebar_color",
+        label: "栏底色",
+        type: "color",
+        default: "#F7F2E9",
       },
     ],
   },

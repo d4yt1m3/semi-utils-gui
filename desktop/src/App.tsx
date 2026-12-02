@@ -10,6 +10,8 @@ import { ExportBanner } from "@/components/stage/export-banner";
 import { Filmstrip } from "@/components/stage/filmstrip";
 import { PreviewCanvas } from "@/components/stage/preview-canvas";
 import { Toaster } from "@/components/ui/sonner";
+import { Button } from "@/components/ui/button";
+import { POSTCARD_TEMPLATE } from "@/lib/templates";
 import { useConfig } from "@/hooks/use-config";
 import { useLibrary } from "@/hooks/use-library";
 import { usePhotoPreview } from "@/hooks/use-photo-preview";
@@ -75,6 +77,9 @@ export default function App() {
   );
   const signatures = useSignatures();
   const signature = signatures.active;
+  const isPostcard = !signature && draft.template_name === POSTCARD_TEMPLATE;
+  const [postcardSide, setPostcardSide] = React.useState<"front" | "back">("front");
+  React.useEffect(() => { if (!isPostcard) setPostcardSide("front"); }, [isPostcard]);
   const effectiveOverrides = React.useMemo(
     () => signature ? { signature } : {
       ...mergeStyleOverrides(globalOverrides, activePhotoOverride),
@@ -134,7 +139,9 @@ export default function App() {
     path: activePhoto?.path ?? null,
     templateName: draft.template_name,
     templateContent: signature ? "[]" : draft.template,
-    styleOverrides: effectiveOverrides,
+    styleOverrides: isPostcard
+      ? { ...effectiveOverrides, postcard_preview_side: postcardSide }
+      : effectiveOverrides,
   });
 
   /* ---------------------------------------------------------------- */
@@ -412,6 +419,7 @@ export default function App() {
         activeIndex={library.activeIndex}
         activeTotal={library.photos.length}
         comparing={comparing}
+        compareDisabled={isPostcard && postcardSide === "back"}
         zoomActual={zoomActual}
         exportCount={library.selected.size}
         exporting={processApi.process.running}
@@ -429,11 +437,23 @@ export default function App() {
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Stage — the live watermark preview */}
           <div className="relative flex min-h-0 flex-1 flex-col">
+            {isPostcard && activePhoto && (
+              <div className="absolute top-3 right-3 z-20 flex gap-1 rounded-md border bg-background p-0.5"
+                role="group" aria-label="明信片预览">
+                {(["front", "back"] as const).map((side) => (
+                  <Button key={side} type="button" size="sm"
+                    variant={postcardSide === side ? "secondary" : "ghost"}
+                    aria-pressed={postcardSide === side} onClick={() => setPostcardSide(side)}>
+                    {side === "front" ? "正面" : "背面"}
+                  </Button>
+                ))}
+              </div>
+            )}
             <PreviewCanvas
               watermarkSrc={preview.watermarkSrc}
               originalSrc={preview.originalSrc}
               rendering={preview.rendering}
-              comparing={comparing}
+              comparing={comparing && !(isPostcard && postcardSide === "back")}
               zoomActual={zoomActual}
               error={preview.error}
               hasPhoto={Boolean(activePhoto)}
@@ -513,9 +533,13 @@ export default function App() {
           }}
           overrides={effectiveOverrides}
           templateSettings={templateSettings.displayed}
+          canResetTemplateSettings={Boolean(editScope === "photo" && activePhoto
+            ? templateSettings.perPhoto[activePhoto.path] : templateSettings.global)}
+          onResetTemplateSettings={templateSettings.reset}
           onTemplateSettingsChange={templateSettings.update}
           editScope={editScope}
-          hasPhotoOverride={Boolean(activePhotoOverride)}
+          hasPhotoOverride={Boolean(isPostcard && activePhoto
+            ? templateSettings.perPhoto[activePhoto.path] : activePhotoOverride)}
           onEditScopeChange={setEditScope}
           onOverridesChange={handleOverridesChange}
           onOverridesReset={handleOverridesReset}

@@ -11,7 +11,7 @@ pub fn category(name: &str) -> &'static str {
     match name {
         "blur" | "resize" | "trim" | "margin" | "margin_with_ratio" | "watermark"
         | "watermark_with_timestamp" | "rounded_corner" | "shadow" | "crop" | "canvas_fit"
-        | "film_frame" | "glass_card" | "signature" => "filter",
+        | "film_frame" | "glass_card" | "magazine_sidebar" | "signature" => "filter",
         "solid_color" | "gradient_color" | "rich_text" | "multi_rich_text" | "image"
         | "color_palette" => "generator",
         "alignment" | "concat" => "merger",
@@ -42,6 +42,7 @@ pub fn run(
         "canvas_fit" => crate::engine::filters::canvas_fit(context, original),
         "film_frame" => crate::engine::filters::film_frame(context, resources),
         "glass_card" => crate::engine::filters::glass_card(context, resources),
+        "magazine_sidebar" => crate::engine::filters::magazine_sidebar(context, resources),
         "signature" => crate::engine::filters::signature(context, resources),
         "solid_color" => crate::engine::generators::solid_color(context),
         "gradient_color" => crate::engine::generators::gradient_color(context),

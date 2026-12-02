@@ -39,6 +39,7 @@ pub fn run() {
             commands::get_config,
             commands::save_config,
             commands::list_templates,
+            commands::list_system_fonts,
             commands::get_template,
             commands::create_template,
             commands::delete_template,
@@ -58,6 +59,8 @@ pub fn run() {
             commands::delete_signature,
             commands::import_signature_png,
             commands::pick_signature_image,
+            commands::list_postcard_emblems,
+            commands::pick_postcard_emblem,
             commands::get_signature_png,
             commands::verify_signature,
             commands::reset_signature,
@@ -70,11 +73,12 @@ pub fn run() {
                     log::info!("数据目录: {}", paths.data_dir.display());
                     log::info!("资源目录: {}", paths.resource_dir.display());
 
-                    let resources = Resources::new(
+                    let mut resources = Resources::new(
                         &paths.data_dir,
                         &paths.resource_dir,
                         &paths.cache_dir,
                     );
+                    resources.postcard_emblems_dir = paths.app_data_dir.join("postcard-emblems");
                     app.manage(Arc::new(Engine::new(resources)));
                 }
                 Err(err) => {

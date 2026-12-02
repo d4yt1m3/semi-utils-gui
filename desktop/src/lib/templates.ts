@@ -14,6 +14,7 @@ export const BUILTIN_TEMPLATE_PREVIEWS: Record<string, string> = {
   "索尼专用背景模糊": "/previews/sony_blur.jpeg",
   "富士专用背景模糊": "/previews/fuji_blur.jpeg",
   "背景模糊": "/previews/blur.jpeg",
+  "智能背景模糊": "/previews/blur.jpeg",
   "右下角参数": "/previews/normal1.jpeg",
   "文件夹名+右下角参数": "/previews/normal2.jpeg",
   "logo居中": "/previews/center_logo.jpeg",
@@ -27,12 +28,22 @@ export const BUILTIN_TEMPLATE_PREVIEWS: Record<string, string> = {
   "哈苏中画幅1比1": "/previews/hasselblad_1_1.jpeg",
   "电影宽银幕": "/previews/cinema_letterbox.jpeg",
   "暗房黑边留白": "/previews/darkroom_black.jpeg",
+  "65比24全景留边": "/previews/panorama_65_24.jpeg",
+  "橙色日期压印": "/previews/orange_date.jpeg",
+  "杂志边栏": "/previews/magazine_sidebar.jpeg",
+  "明信片": "/previews/postcard.jpeg",
 };
 
 /** Returns the bundled preview of a template, or `null` for custom ones. */
 export function builtinTemplatePreview(templateName: string): string | null {
   return BUILTIN_TEMPLATE_PREVIEWS[templateName] ?? null;
 }
+
+export const SMART_BLUR_TEMPLATE = "智能背景模糊";
+export const POSTCARD_TEMPLATE = "明信片";
+export const LEGACY_BLUR_TEMPLATES = new Set([
+  "背景模糊", "尼康专用背景模糊", "索尼专用背景模糊", "富士专用背景模糊",
+]);
 
 /** Deterministic accent color used for the fallback card of a custom template. */
 export function templateAccent(templateName: string): string {
@@ -68,6 +79,7 @@ export interface TemplateCategory {
  */
 const CATEGORY_MEMBERS: Record<TemplateCategoryId, readonly string[]> = {
   blur: [
+    SMART_BLUR_TEMPLATE,
     "背景模糊",
     "尼康专用背景模糊",
     "索尼专用背景模糊",
@@ -76,7 +88,7 @@ const CATEGORY_MEMBERS: Record<TemplateCategoryId, readonly string[]> = {
     "磨砂玻璃浮卡",
   ],
   logo: ["logo居中", "标准水印", "标准水印2", "色卡画廊", "美术馆卡纸"],
-  params: ["右下角参数", "文件夹名+右下角参数"],
+  params: ["右下角参数", "文件夹名+右下角参数", "橙色日期压印"],
   frame: [
     "拍立得",
     "135胶片底片",
@@ -84,6 +96,9 @@ const CATEGORY_MEMBERS: Record<TemplateCategoryId, readonly string[]> = {
     "电影宽银幕",
     "暗黑徕卡极简",
     "暗房黑边留白",
+    "65比24全景留边",
+    "杂志边栏",
+    POSTCARD_TEMPLATE,
   ],
   custom: [],
 };
@@ -151,7 +166,9 @@ export function groupTemplatesByCategory(
     custom: [],
   };
 
+  const hideLegacyBlur = templates.includes(SMART_BLUR_TEMPLATE);
   for (const name of templates) {
+    if (hideLegacyBlur && LEGACY_BLUR_TEMPLATES.has(name)) continue;
     groups[templateCategory(name)].push(name);
   }
 
