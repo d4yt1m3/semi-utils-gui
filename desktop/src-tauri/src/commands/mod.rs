@@ -7,6 +7,7 @@
 pub mod config;
 pub mod files;
 pub mod paths;
+pub mod signatures;
 pub mod templates;
 
 use std::path::PathBuf;
@@ -247,6 +248,119 @@ pub async fn analyze_photo_palette(
     tauri::async_runtime::spawn_blocking(move || engine.analyze_palette(&resolved))
         .await
         .map_err(|err| format!("提取照片色板失败: {err}"))?
+}
+
+/// Lists every signature of the signature folder.
+#[tauri::command]
+pub fn list_signatures(app: AppHandle) -> Result<signatures::SignatureListResponse, String> {
+    let paths = paths::resolve(&app)?;
+    Ok(signatures::list_signatures(&paths.signatures_dir))
+}
+
+/// Returns the spec of a signature.
+#[tauri::command(rename_all = "snake_case")]
+pub fn get_signature(app: AppHandle, signature_id: String) -> Result<crate::engine::signature::SignatureSpec, String> {
+    let paths = paths::resolve(&app)?;
+    signatures::get_signature(&paths.signatures_dir, &signature_id)
+}
+
+/// Saves the spec of a signature.
+#[tauri::command(rename_all = "snake_case")]
+pub fn save_signature(
+    app: AppHandle,
+    signature_id: String,
+    spec: crate::engine::signature::SignatureSpec,
+) -> Result<crate::engine::signature::SignatureSpec, String> {
+    let paths = paths::resolve(&app)?;
+    signatures::save_signature(&paths.signatures_dir, &signature_id, &spec)
+}
+
+/// Deletes a signature.
+#[tauri::command(rename_all = "snake_case")]
+pub fn delete_signature(app: AppHandle, signature_id: String) -> Result<(), String> {
+    let paths = paths::resolve(&app)?;
+    signatures::delete_signature(&paths.signatures_dir, &signature_id)
+}
+
+/// Copies a PNG into the signature folder and creates the sidecar.
+#[tauri::command(rename_all = "snake_case")]
+pub fn import_signature_png(
+    app: AppHandle,
+    payload: signatures::ImportSignaturePayload,
+) -> Result<crate::engine::signature::SignatureSpec, String> {
+    let paths = paths::resolve(&app)?;
+    let source = paths::resolve_user_path(&app, &payload.path)?;
+    let payload = signatures::ImportSignaturePayload {
+        path: source.to_string_lossy().to_string(),
+        id: payload.id,
+        name: payload.name,
+    };
+    signatures::import_signature_png(&paths.signatures_dir, &payload)
+}
+
+/// Opens the native file picker for a signature PNG.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn pick_signature_image(
+    app: AppHandle,
+    default_path: Option<String>,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut builder = app
+            .dialog()
+            .file()
+            .add_filter("PNG 图片", &["png"])
+            .set_title("选择签名图片");
+
+        if let Some(default_path) = default_path {
+            let path = PathBuf::from(default_path);
+            if path.is_dir() {
+                builder = builder.set_directory(path);
+            }
+        }
+
+        builder
+            .blocking_pick_file()
+            .and_then(|file| file.into_path().ok())
+            .map(|path| path.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|err| format!("打开文件选择器失败: {err}"))
+}
+
+/// Returns the absolute path of the PNG of a signature.
+///
+/// The frontend uses it to show the signature in the gallery.
+#[tauri::command(rename_all = "snake_case")]
+pub fn get_signature_png(app: AppHandle, signature_id: String) -> Result<String, String> {
+    let paths = paths::resolve(&app)?;
+    let path = signatures::signature_png_path(&paths.signatures_dir, &signature_id)?;
+    if !path.is_file() {
+        return Err(format!("找不到签名图片: {}", path.display()));
+    }
+    Ok(path.to_string_lossy().to_string())
+}
+
+/// Checks that the PNG of a signature exists and can be decoded.
+#[tauri::command(rename_all = "snake_case")]
+pub fn verify_signature(
+    app: AppHandle,
+    signature_id: String,
+) -> Result<signatures::SignatureVerifyResponse, String> {
+    let paths = paths::resolve(&app)?;
+    Ok(signatures::verify_signature(&paths.signatures_dir, &signature_id))
+}
+
+/// Restores the default placement of a signature.
+///
+/// The PNG of the signature is never touched — only the placement options are
+/// reset to their defaults.
+#[tauri::command(rename_all = "snake_case")]
+pub fn reset_signature(
+    app: AppHandle,
+    signature_id: String,
+) -> Result<crate::engine::signature::SignatureSpec, String> {
+    let paths = paths::resolve(&app)?;
+    signatures::reset_signature(&paths.signatures_dir, &signature_id)
 }
 
 /// Opens the native file picker and returns the selected files.

@@ -130,14 +130,10 @@ export function useProcess(onFinished?: () => void) {
   }, []);
 
   const start = React.useCallback(async (payload: StartProcessPayload) => {
+    setState({ ...INITIAL, running: true, total: payload.files.length });
     try {
       const batchId = await startProcess(payload);
-      setState({
-        ...INITIAL,
-        running: true,
-        batchId,
-        total: payload.files.length,
-      });
+      setState((prev) => ({ ...prev, batchId }));
       return batchId;
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -158,7 +154,6 @@ export function useProcess(onFinished?: () => void) {
         });
       }
     }
-    setState((prev) => ({ ...prev, running: false, cancelled: true }));
   }, [state.batchId]);
 
   const reset = React.useCallback(() => setState(INITIAL), []);

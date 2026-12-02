@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Lock, Palette, RotateCcw, Unlock } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
@@ -25,6 +26,7 @@ export interface StyleTweaksProps {
   palette: PhotoPalette | null;
   lockedPalette: string[] | undefined;
   onToggleLockPalette: () => void;
+  children?: ReactNode;
 }
 
 const ASPECT_RATIOS: { id: AspectRatioPreset; label: string }[] = [
@@ -83,6 +85,7 @@ export function StyleTweaks({
   palette,
   lockedPalette,
   onToggleLockPalette,
+  children,
 }: StyleTweaksProps) {
   const rounded = overrides.enable_rounded_corner ?? false;
   const radius = overrides.rounded_radius_vh ?? 1.2;
@@ -307,6 +310,7 @@ export function StyleTweaks({
           className="h-8 text-xs"
         />
       </div>
+      {children}
     </div>
   );
 }

@@ -122,6 +122,7 @@ export function useConfig() {
   const patch = React.useCallback((partial: Partial<ConfigDraft>) => {
     versionRef.current += 1;
     dirtyRef.current = true;
+    setStatus("saving");
     setDraft((prev) => ({ ...prev, ...partial }));
   }, []);
 
@@ -134,7 +135,6 @@ export function useConfig() {
 
     const version = versionRef.current;
     const timer = window.setTimeout(async () => {
-      setStatus("saving");
       try {
         await saveConfigCommand({
           input_folder: draft.input_folder,
@@ -154,7 +154,7 @@ export function useConfig() {
           }, 2400);
         }
       } catch (e) {
-        setStatus("error");
+        if (versionRef.current === version) setStatus("error");
         toast.error("自动保存失败", {
           description: e instanceof Error ? e.message : String(e),
         });

@@ -4,6 +4,7 @@ import { Code2, FilePlus2, Save } from "lucide-react";
 import { ExportSettings } from "@/components/inspector/export-settings";
 import { PhotoInfo } from "@/components/inspector/photo-info";
 import { type EditScope, StyleTweaks } from "@/components/inspector/style-tweaks";
+import { TemplateSettings } from "@/components/inspector/template-settings";
 import { TemplateGallery } from "@/components/inspector/template-gallery";
 import { PromptDialog } from "@/components/dialogs";
 import { TemplateSourceDialog } from "@/components/template-source-dialog";
@@ -15,6 +16,7 @@ import type {
   PhotoPalette,
   StyleOverrides,
 } from "@/lib/types";
+import { getStyleSchema, type TemplateSettingsValue } from "@/lib/style-schema";
 import { cn } from "@/lib/utils";
 
 export type InspectorTab = "style" | "export" | "info";
@@ -24,8 +26,15 @@ export interface InspectorPanelProps {
   activeTemplate: string;
   onSelectTemplate: (name: string) => void;
   onDeleteTemplate: (name: string) => void;
+  signatureCards: { key: string; name: string }[];
+  /** The preview image of every signature card (keyed by the card key). */
+  signaturePreviews?: Record<string, string>;
+  onAddSignature: () => Promise<void>;
+  signatureSettings: React.ReactNode;
 
   overrides: StyleOverrides;
+  templateSettings: TemplateSettingsValue;
+  onTemplateSettingsChange: (value: TemplateSettingsValue) => void;
   editScope: EditScope;
   hasPhotoOverride: boolean;
   onEditScopeChange: (scope: EditScope) => void;
@@ -64,7 +73,13 @@ export function InspectorPanel({
   activeTemplate,
   onSelectTemplate,
   onDeleteTemplate,
+  signatureCards,
+  signaturePreviews,
+  onAddSignature,
+  signatureSettings,
   overrides,
+  templateSettings,
+  onTemplateSettingsChange,
   editScope,
   hasPhotoOverride,
   onEditScopeChange,
@@ -94,6 +109,7 @@ export function InspectorPanel({
   onExifOverridesReset,
   onRevealPhoto,
 }: InspectorPanelProps) {
+  const styleSchema = getStyleSchema(activeTemplate);
   const [tab, setTab] = React.useState<InspectorTab>("style");
   const [sourceOpen, setSourceOpen] = React.useState(false);
   const [promptMode, setPromptMode] = React.useState<"new" | "saveAs" | null>(
@@ -141,14 +157,22 @@ export function InspectorPanel({
                 视觉模板
               </h3>
               <TemplateGallery
-                templates={templates}
+                templates={[...templates, ...signatureCards.map(({ key }) => key)]}
+                labels={Object.fromEntries(signatureCards.map(({ key, name }) => [key, name]))}
+                previews={signaturePreviews}
+                onAddSignature={onAddSignature}
                 activeTemplate={activeTemplate}
                 onSelect={onSelectTemplate}
                 onDelete={onDeleteTemplate}
               />
             </section>
 
-            <section className="border-t border-studio-hairline pt-4">
+            {signatureSettings ? (
+              <section aria-label="快速调整">
+                <h3 className="mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground">快速调整</h3>
+                {signatureSettings}
+              </section>
+            ) : <><section className="border-t border-studio-hairline pt-4">
               <StyleTweaks
                 overrides={overrides}
                 editScope={editScope}
@@ -160,7 +184,12 @@ export function InspectorPanel({
                 palette={activePalette}
                 lockedPalette={lockedPalette}
                 onToggleLockPalette={onToggleLockPalette}
-              />
+              >
+                {styleSchema && (
+                  <TemplateSettings key={activeTemplate} schema={styleSchema}
+                    value={templateSettings} onChange={onTemplateSettingsChange} />
+                )}
+              </StyleTweaks>
             </section>
 
             <section className="space-y-2 border-t border-studio-hairline pt-4">
@@ -197,6 +226,7 @@ export function InspectorPanel({
                 </Button>
               </div>
             </section>
+            </>}
           </div>
         ) : tab === "export" ? (
           <ExportSettings

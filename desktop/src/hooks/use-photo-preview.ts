@@ -69,12 +69,10 @@ export function usePhotoPreview({
   const originalToken = React.useRef(0);
   const mounted = React.useRef(true);
 
-  React.useEffect(
-    () => () => {
-      mounted.current = false;
-    },
-    [],
-  );
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const key = overridesKey(styleOverrides);
 

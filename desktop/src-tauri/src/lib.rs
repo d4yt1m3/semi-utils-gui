@@ -10,6 +10,7 @@
 pub mod commands;
 pub mod engine;
 pub mod ini;
+mod updates;
 
 use std::sync::Arc;
 
@@ -24,10 +25,17 @@ pub fn run() {
     )
     .init();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            updates::check_app_update,
+            updates::open_app_releases,
+            updates::install_app_update,
             commands::get_config,
             commands::save_config,
             commands::list_templates,
@@ -44,6 +52,15 @@ pub fn run() {
             commands::get_thumbnail,
             commands::get_image_exif,
             commands::analyze_photo_palette,
+            commands::list_signatures,
+            commands::get_signature,
+            commands::save_signature,
+            commands::delete_signature,
+            commands::import_signature_png,
+            commands::pick_signature_image,
+            commands::get_signature_png,
+            commands::verify_signature,
+            commands::reset_signature,
             commands::start_process,
             commands::cancel_process,
         ])

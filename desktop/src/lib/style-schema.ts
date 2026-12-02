@@ -1,0 +1,829 @@
+/**
+ * The per-style fine settings of the built-in templates.
+ *
+ * This file is **generated** by `tools/gen_style_schema.py`; do not edit it
+ * by hand. The backend owns the very same table
+ * (`desktop/src-tauri/src/engine/template_settings.rs`), therefore the
+ * region ids and the parameter ids of the two sides can never drift apart.
+ *
+ * ```ts
+ * const schema = getStyleSchema("标准水印");
+ * // schema.text  → [{ id: "left_top", label: "左上·相机" }, …]
+ * // schema.visual → [{ id: "background_color", label: "水印底色", type: "color", … }]
+ * ```
+ *
+ * The values are stored inside `style_overrides.template_settings`:
+ *
+ * ```ts
+ * interface TemplateSettingsValue {
+ *   text?: Record<string, TextSetting>;
+ *   visual?: Record<string, boolean | number | string>;
+ * }
+ * ```
+ */
+
+/** The content source of a text region. */
+export type TextContent =
+  | "default"
+  | "camera"
+  | "date"
+  | "gps"
+  | "place"
+  | "custom"
+  | "hidden";
+
+/** The settings of a single text region. */
+export type TextSetting = {
+  /** The content source (`undefined` keeps the template default). */
+  content?: TextContent;
+  /** The bundled font file (`undefined` keeps the template default). */
+  font?: string;
+  /** The size in percent of the normal size (100 = unchanged). */
+  size?: number;
+  /** The colour as a hex string (`undefined` keeps the template default). */
+  color?: string;
+  /** The literal text of the `custom` content source. */
+  value?: string;
+  /** The text that is shown when the chosen source has no metadata. */
+  fallback?: string;
+};
+
+/** The settings of one template. */
+export type TemplateSettingsValue = {
+  /** The text settings, keyed by the region id. */
+  text?: Record<string, TextSetting>;
+  /** The visual settings, keyed by the parameter id. */
+  visual?: Record<string, boolean | number | string>;
+};
+
+/** A switch of the visual settings. */
+export type BooleanVisualControl = {
+  id: string;
+  label: string;
+  type: "boolean";
+  default: boolean;
+};
+
+/** A number of the visual settings. */
+export type NumberVisualControl = {
+  id: string;
+  label: string;
+  type: "number";
+  default: number;
+  min: number;
+  max: number;
+  step?: number;
+};
+
+/** A colour of the visual settings. */
+export type ColorVisualControl = {
+  id: string;
+  label: string;
+  type: "color";
+  default: string;
+};
+
+/** An enumeration of the visual settings. */
+export type EnumVisualControl = {
+  id: string;
+  label: string;
+  type: "enum";
+  default: string;
+  options: readonly string[];
+};
+
+/** A control of the visual settings. */
+export type VisualControl =
+  | BooleanVisualControl
+  | NumberVisualControl
+  | ColorVisualControl
+  | EnumVisualControl;
+
+/** A text region of a template. */
+export type TextRegionControl = {
+  id: string;
+  label: string;
+};
+
+/** The schema of the per-style settings of one template. */
+export type TemplateSettingsSchema = {
+  /** The text regions of the template. */
+  text: readonly TextRegionControl[];
+  /** The visual parameters of the template. */
+  visual: readonly VisualControl[];
+};
+
+/** The bundled fonts the user can pick from. */
+export const TEMPLATE_FONTS: readonly { file: string; label: string }[] = [
+  { file: "", label: "模板默认" },
+  { file: "AlibabaPuHuiTi-2-85-Bold.otf", label: "阿里巴巴普惠体 粗体" },
+  { file: "AlibabaPuHuiTi-2-45-Light.otf", label: "阿里巴巴普惠体 细体" },
+  { file: "Roboto-Bold.ttf", label: "Roboto Bold" },
+  { file: "Roboto-Medium.ttf", label: "Roboto Medium" },
+  { file: "Roboto-Regular.ttf", label: "Roboto Regular" },
+  { file: "Roboto-Light.ttf", label: "Roboto Light" },
+];
+
+/** The labels of the content sources. */
+export const TEXT_CONTENT_LABELS: Record<TextContent, string> = {
+  default: "模板原内容",
+  camera: "相机参数",
+  date: "拍摄日期",
+  gps: "经纬度",
+  place: "地点",
+  custom: "自定义文字",
+  hidden: "隐藏",
+};
+
+// ===========================================================================
+// The schema of every built-in template
+// ===========================================================================
+
+/** The schema of every built-in template. */
+export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
+  "标准水印": {
+    text: [
+      { id: "left_top", label: "左上·相机" },
+      { id: "left_bottom", label: "左下·镜头" },
+      { id: "right_top", label: "右上·参数" },
+      { id: "right_bottom", label: "右下·日期" },
+    ],
+    visual: [
+      {
+        id: "background_color",
+        label: "水印底色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+      {
+        id: "delimiter_color",
+        label: "分隔线颜色",
+        type: "color",
+        default: "#D8D8D6",
+      },
+      {
+        id: "show_logo",
+        label: "显示品牌 Logo",
+        type: "boolean",
+        default: true,
+      },
+    ],
+  },
+  "标准水印2": {
+    text: [
+      { id: "left_top", label: "左上·相机" },
+      { id: "left_bottom", label: "左下·镜头" },
+      { id: "right_top", label: "右上·参数" },
+      { id: "right_bottom", label: "右下·日期" },
+    ],
+    visual: [
+      {
+        id: "rounded_corner",
+        label: "圆角",
+        type: "boolean",
+        default: true,
+      },
+      {
+        id: "corner_radius_vh",
+        label: "圆角半径 (% 高)",
+        type: "number",
+        default: 1.0,
+        min: 0.0,
+        max: 10.0,
+        step: 0.1,
+      },
+      {
+        id: "shadow_radius",
+        label: "阴影半径 (px)",
+        type: "number",
+        default: 100.0,
+        min: 0.0,
+        max: 400.0,
+        step: 1.0,
+      },
+      {
+        id: "background_color",
+        label: "水印底色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+      {
+        id: "show_logo",
+        label: "显示品牌 Logo",
+        type: "boolean",
+        default: true,
+      },
+    ],
+  },
+  "小红书3比4画幅": {
+    text: [
+      { id: "left_top", label: "左上·相机" },
+      { id: "left_bottom", label: "左下·镜头" },
+      { id: "right_top", label: "右上·参数" },
+      { id: "right_bottom", label: "右下·日期" },
+    ],
+    visual: [
+      {
+        id: "background_color",
+        label: "水印底色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+      {
+        id: "delimiter_color",
+        label: "分隔线颜色",
+        type: "color",
+        default: "#D8D8D6",
+      },
+      {
+        id: "show_logo",
+        label: "显示品牌 Logo",
+        type: "boolean",
+        default: true,
+      },
+      {
+        id: "canvas_backdrop",
+        label: "画幅底色",
+        type: "color",
+        default: "#F6F6F4",
+      },
+      {
+        id: "canvas_shadow",
+        label: "画幅阴影",
+        type: "boolean",
+        default: true,
+      },
+      {
+        id: "canvas_corner_radius_vh",
+        label: "画幅圆角 (% 高)",
+        type: "number",
+        default: 1.2,
+        min: 0.0,
+        max: 10.0,
+        step: 0.1,
+      },
+    ],
+  },
+  "色卡画廊": {
+    text: [
+      { id: "left_top", label: "左上·相机" },
+      { id: "left_bottom", label: "左下·镜头" },
+      { id: "right_top", label: "右上·参数" },
+      { id: "right_bottom", label: "右下·日期" },
+    ],
+    visual: [
+      {
+        id: "background_color",
+        label: "水印底色",
+        type: "color",
+        default: "#F6F6F4",
+      },
+      {
+        id: "delimiter_color",
+        label: "分隔线颜色",
+        type: "color",
+        default: "#D4D4D0",
+      },
+      {
+        id: "show_logo",
+        label: "显示品牌 Logo",
+        type: "boolean",
+        default: true,
+      },
+      {
+        id: "palette_shape",
+        label: "色卡形状",
+        type: "enum",
+        default: "pill",
+        options: ["pill", "circle", "bar"],
+      },
+      {
+        id: "palette_background",
+        label: "色卡底色",
+        type: "color",
+        default: "#F6F6F4",
+      },
+    ],
+  },
+  "美术馆卡纸": {
+    text: [
+      { id: "left_top", label: "左上·相机" },
+      { id: "left_bottom", label: "左下·镜头" },
+      { id: "right_top", label: "右上·参数" },
+      { id: "right_bottom", label: "右下·日期" },
+    ],
+    visual: [
+      {
+        id: "background_color",
+        label: "水印底色",
+        type: "color",
+        default: "#F7F6F2",
+      },
+      {
+        id: "show_logo",
+        label: "显示品牌 Logo",
+        type: "boolean",
+        default: true,
+      },
+      {
+        id: "logo_height_vh",
+        label: "Logo 高度 (% 高)",
+        type: "number",
+        default: 2.0,
+        min: 0.5,
+        max: 10.0,
+        step: 0.1,
+      },
+      {
+        id: "frame_color",
+        label: "卡纸颜色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+    ],
+  },
+  "暗黑徕卡极简": {
+    text: [
+      { id: "left_top", label: "左上·相机" },
+      { id: "left_bottom", label: "左下·镜头" },
+      { id: "right_top", label: "右上·参数" },
+      { id: "right_bottom", label: "右下·日期" },
+    ],
+    visual: [
+      {
+        id: "background_color",
+        label: "水印底色",
+        type: "color",
+        default: "#111111",
+      },
+      {
+        id: "delimiter_color",
+        label: "分隔线颜色",
+        type: "color",
+        default: "#2E2E30",
+      },
+      {
+        id: "frame_color",
+        label: "外框颜色",
+        type: "color",
+        default: "#111111",
+      },
+    ],
+  },
+  "拍立得": {
+    text: [
+      { id: "left_top", label: "左上·相机" },
+      { id: "left_bottom", label: "左下·参数" },
+      { id: "right_top", label: "右上·日期" },
+      { id: "right_bottom", label: "右下·文件名" },
+    ],
+    visual: [
+      {
+        id: "background_color",
+        label: "水印底色",
+        type: "color",
+        default: "#FBFBF8",
+      },
+      {
+        id: "frame_color",
+        label: "相纸颜色",
+        type: "color",
+        default: "#E4E2DC",
+      },
+    ],
+  },
+  "哈苏中画幅1比1": {
+    text: [
+      { id: "left_top", label: "左上·相机" },
+      { id: "left_bottom", label: "左下·镜头" },
+      { id: "right_top", label: "右上·参数" },
+      { id: "right_bottom", label: "右下·日期" },
+    ],
+    visual: [
+      {
+        id: "background_color",
+        label: "水印底色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+      {
+        id: "canvas_backdrop",
+        label: "画幅底色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+      {
+        id: "show_shadow",
+        label: "画幅阴影",
+        type: "boolean",
+        default: true,
+      },
+      {
+        id: "canvas_padding_vh",
+        label: "画幅留白 (% 高)",
+        type: "number",
+        default: 8.0,
+        min: 0.0,
+        max: 30.0,
+        step: 0.1,
+      },
+    ],
+  },
+  "logo居中": {
+    text: [
+      { id: "left_top", label: "左上" },
+      { id: "left_bottom", label: "左下" },
+      { id: "right_top", label: "右上" },
+      { id: "right_bottom", label: "右下" },
+    ],
+    visual: [
+      {
+        id: "background_color",
+        label: "水印底色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+      {
+        id: "show_logo",
+        label: "显示品牌 Logo",
+        type: "boolean",
+        default: true,
+      },
+      {
+        id: "logo_height_vh",
+        label: "Logo 高度 (% 高)",
+        type: "number",
+        default: 2.0,
+        min: 0.5,
+        max: 10.0,
+        step: 0.1,
+      },
+    ],
+  },
+  "135胶片底片": {
+    text: [
+      { id: "top_left", label: "左上·机型" },
+      { id: "top_right", label: "右上·片种" },
+      { id: "bottom_left", label: "左下·参数" },
+      { id: "bottom_right", label: "右下·日期" },
+    ],
+    visual: [
+      {
+        id: "film_color",
+        label: "胶片颜色",
+        type: "color",
+        default: "#141413",
+      },
+      {
+        id: "show_sprockets",
+        label: "显示齿孔",
+        type: "boolean",
+        default: true,
+      },
+      {
+        id: "hole_color",
+        label: "齿孔颜色",
+        type: "color",
+        default: "#F4F3EE",
+      },
+      {
+        id: "text_color",
+        label: "字样颜色",
+        type: "color",
+        default: "#E6A84C",
+      },
+      {
+        id: "strip_ratio",
+        label: "胶片边比例",
+        type: "number",
+        default: 0.125,
+        min: 0.06,
+        max: 0.25,
+        step: 0.005,
+      },
+    ],
+  },
+  "磨砂玻璃浮卡": {
+    text: [
+      { id: "title", label: "标题" },
+      { id: "subtitle", label: "副标题" },
+      { id: "right_top", label: "右上·参数" },
+      { id: "right_bottom", label: "右下·日期" },
+    ],
+    visual: [
+      {
+        id: "tint_opacity",
+        label: "玻璃底色不透明度 (%)",
+        type: "number",
+        default: 46.0,
+        min: 0.0,
+        max: 100.0,
+        step: 1.0,
+      },
+      {
+        id: "tint_color",
+        label: "玻璃底色",
+        type: "color",
+        default: "#12141A76",
+      },
+      {
+        id: "border_color",
+        label: "描边颜色",
+        type: "color",
+        default: "#FFFFFF60",
+      },
+      {
+        id: "text_color",
+        label: "标题颜色",
+        type: "color",
+        default: "#FFFFFFF8",
+      },
+      {
+        id: "muted_color",
+        label: "副标题颜色",
+        type: "color",
+        default: "#E4E8F0C6",
+      },
+      {
+        id: "blur_radius",
+        label: "背景模糊半径",
+        type: "number",
+        default: 36.0,
+        min: 4.0,
+        max: 120.0,
+        step: 1.0,
+      },
+      {
+        id: "margin_vh",
+        label: "边距 (% 高)",
+        type: "number",
+        default: 3.6,
+        min: 1.0,
+        max: 12.0,
+        step: 0.1,
+      },
+      {
+        id: "card_height_vh",
+        label: "卡片高度 (% 高)",
+        type: "number",
+        default: 10.5,
+        min: 6.0,
+        max: 22.0,
+        step: 0.1,
+      },
+      {
+        id: "corner_radius_vh",
+        label: "圆角半径 (% 高)",
+        type: "number",
+        default: 2.2,
+        min: 0.4,
+        max: 8.0,
+        step: 0.1,
+      },
+    ],
+  },
+  "右下角参数": {
+    text: [
+      { id: "caption", label: "说明" },
+    ],
+    visual: [
+      {
+        id: "text_color",
+        label: "文字颜色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+    ],
+  },
+  "暗房黑边留白": {
+    text: [
+      { id: "caption", label: "说明" },
+    ],
+    visual: [
+      {
+        id: "text_color",
+        label: "文字颜色",
+        type: "color",
+        default: "#3A3936",
+      },
+      {
+        id: "frame_color",
+        label: "外框颜色",
+        type: "color",
+        default: "#141413",
+      },
+    ],
+  },
+  "电影宽银幕": {
+    text: [
+      { id: "caption", label: "说明" },
+    ],
+    visual: [
+      {
+        id: "text_color",
+        label: "文字颜色",
+        type: "color",
+        default: "#E6E4DE",
+      },
+      {
+        id: "frame_color",
+        label: "黑边颜色",
+        type: "color",
+        default: "#0C0C0C",
+      },
+    ],
+  },
+  "背景模糊": {
+    text: [
+      { id: "title", label: "机型" },
+      { id: "caption", label: "参数" },
+    ],
+    visual: [
+      {
+        id: "text_color",
+        label: "文字颜色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+      {
+        id: "corner_radius_vh",
+        label: "圆角半径 (% 高)",
+        type: "number",
+        default: 2.0,
+        min: 0.0,
+        max: 10.0,
+        step: 0.1,
+      },
+      {
+        id: "shadow_radius_vh",
+        label: "阴影半径 (% 高)",
+        type: "number",
+        default: 1.0,
+        min: 0.0,
+        max: 10.0,
+        step: 0.1,
+      },
+      {
+        id: "blur_radius_vh",
+        label: "背景模糊半径 (% 高)",
+        type: "number",
+        default: 3.0,
+        min: 0.0,
+        max: 15.0,
+        step: 0.1,
+      },
+    ],
+  },
+  "尼康专用背景模糊": {
+    text: [
+      { id: "title", label: "机型" },
+      { id: "caption", label: "参数" },
+    ],
+    visual: [
+      {
+        id: "text_color",
+        label: "文字颜色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+      {
+        id: "corner_radius_vh",
+        label: "圆角半径 (% 高)",
+        type: "number",
+        default: 2.0,
+        min: 0.0,
+        max: 10.0,
+        step: 0.1,
+      },
+      {
+        id: "shadow_radius_vh",
+        label: "阴影半径 (% 高)",
+        type: "number",
+        default: 1.0,
+        min: 0.0,
+        max: 10.0,
+        step: 0.1,
+      },
+      {
+        id: "blur_radius_vh",
+        label: "背景模糊半径 (% 高)",
+        type: "number",
+        default: 3.0,
+        min: 0.0,
+        max: 15.0,
+        step: 0.1,
+      },
+    ],
+  },
+  "索尼专用背景模糊": {
+    text: [
+      { id: "title", label: "机型" },
+      { id: "caption", label: "参数" },
+    ],
+    visual: [
+      {
+        id: "text_color",
+        label: "文字颜色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+      {
+        id: "corner_radius_vh",
+        label: "圆角半径 (% 高)",
+        type: "number",
+        default: 2.0,
+        min: 0.0,
+        max: 10.0,
+        step: 0.1,
+      },
+      {
+        id: "shadow_radius_vh",
+        label: "阴影半径 (% 高)",
+        type: "number",
+        default: 1.0,
+        min: 0.0,
+        max: 10.0,
+        step: 0.1,
+      },
+      {
+        id: "blur_radius_vh",
+        label: "背景模糊半径 (% 高)",
+        type: "number",
+        default: 3.0,
+        min: 0.0,
+        max: 15.0,
+        step: 0.1,
+      },
+    ],
+  },
+  "富士专用背景模糊": {
+    text: [
+      { id: "title", label: "机型" },
+      { id: "caption", label: "参数" },
+    ],
+    visual: [
+      {
+        id: "text_color",
+        label: "文字颜色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+      {
+        id: "corner_radius_vh",
+        label: "圆角半径 (% 高)",
+        type: "number",
+        default: 2.0,
+        min: 0.0,
+        max: 10.0,
+        step: 0.1,
+      },
+      {
+        id: "shadow_radius_vh",
+        label: "阴影半径 (% 高)",
+        type: "number",
+        default: 1.0,
+        min: 0.0,
+        max: 10.0,
+        step: 0.1,
+      },
+      {
+        id: "blur_radius_vh",
+        label: "背景模糊半径 (% 高)",
+        type: "number",
+        default: 3.0,
+        min: 0.0,
+        max: 15.0,
+        step: 0.1,
+      },
+    ],
+  },
+  "文件夹名+右下角参数": {
+    text: [
+      { id: "folder", label: "文件夹名" },
+      { id: "timestamp", label: "时间" },
+    ],
+    visual: [
+      {
+        id: "text_color",
+        label: "文字颜色",
+        type: "color",
+        default: "#E88D34",
+      },
+    ],
+  },
+};
+
+/**
+ * The schema of the per-style settings of a template.
+ *
+ * `undefined` is returned for a custom template — such a template has no
+ * known regions, therefore the UI shows no fine settings.
+ */
+export function getStyleSchema(name: string): TemplateSettingsSchema | undefined {
+  return TEMPLATE_STYLE_SCHEMAS[name];
+}
+
+/** The names of all templates that support the per-style fine settings. */
+export function styleTemplateNames(): string[] {
+  return Object.keys(TEMPLATE_STYLE_SCHEMAS);
+}

@@ -509,6 +509,7 @@ mod tests {
             templates_dir: std::path::PathBuf::from("."),
             fonts_dir: std::path::PathBuf::from("."),
             logos_dir: std::path::PathBuf::from("."),
+            signatures_dir: std::path::PathBuf::from("."),
             cache_dir: std::path::PathBuf::from("."),
             config_path: std::path::PathBuf::from("config.ini"),
         }

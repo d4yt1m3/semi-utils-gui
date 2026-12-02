@@ -18,6 +18,7 @@
 //! | [`generators`]      | `processor/generators.py`       |
 //! | [`mergers`]         | `processor/mergers.py`          |
 //! | [`io`]              | `core.util` (thumbnails, HEIC)  |
+//! | [`signature`]       | the PNG signature stamper       |
 
 pub mod color;
 pub mod exif;
@@ -30,7 +31,9 @@ pub mod mergers;
 pub mod palette;
 pub mod pipeline;
 pub mod processors;
+pub mod signature;
 pub mod template;
+pub mod template_settings;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -70,6 +73,8 @@ pub struct Resources {
     pub fonts_dir: PathBuf,
     /// The folder with the logos.
     pub logos_dir: PathBuf,
+    /// The folder with the signature PNGs and their sidecars.
+    pub signatures_dir: PathBuf,
     /// The cache folder.
     pub cache_dir: PathBuf,
     /// The path of `config.ini`.
@@ -85,6 +90,7 @@ impl Resources {
             templates_dir: data_dir.join("templates"),
             fonts_dir: resource_dir.join("fonts"),
             logos_dir: resource_dir.join("logos"),
+            signatures_dir: data_dir.join("signatures"),
             cache_dir: cache_dir.to_path_buf(),
             config_path: data_dir.join("config.ini"),
         }
@@ -170,6 +176,24 @@ impl Engine {
         Ok(palette::extract_palette(&img))
     }
 
+    /// Appends the `signature` node to a node list (when a signature is set).
+    ///
+    /// The signature is independent of the visual template: it is always
+    /// rendered last so that it ends up on top of the watermark block.
+    fn apply_signature(&self, nodes: &mut Vec<Json>, overrides: Option<&Json>) {
+        let Some(spec) = signature::spec_from_overrides(overrides) else {
+            return;
+        };
+        let resolved = match signature::resolve_spec(&spec, &self.resources.signatures_dir) {
+            Ok(resolved) => resolved,
+            Err(err) => {
+                log::warn!("签名不可用: {err}");
+                return;
+            }
+        };
+        signature::append_signature_node(nodes, &resolved);
+    }
+
     /// Renders a watermarked preview of an image.
     pub fn render_preview(
         &self,
@@ -214,6 +238,7 @@ impl Engine {
         // preview so that `vw()` and `vh()` compute exact values).
         let mut exif = exif::read_exif(path);
         apply_exif_overrides(&mut exif, style_overrides);
+        enrich_place(path, &mut exif, style_overrides);
         exif.insert("ImageWidth".to_string(), preview.width.to_string());
         exif.insert("ImageHeight".to_string(), preview.height.to_string());
 
@@ -233,6 +258,17 @@ impl Engine {
             Some(preview.width),
             Some(preview.height),
         );
+
+        let mut nodes = nodes;
+        apply_template_settings(
+            &mut nodes,
+            template_name,
+            style_overrides,
+            &exif,
+            Some(preview.width),
+            Some(preview.height),
+        );
+        self.apply_signature(&mut nodes, style_overrides);
 
         let output = start_process(
             nodes,
@@ -309,7 +345,10 @@ impl Engine {
 
     /// Reads the content of a template.
     pub fn template_content(&self, template_name: &str) -> Result<String, String> {
-        let path = self.resources.templates_dir.join(format!("{template_name}.json"));
+        let path = self
+            .resources
+            .templates_dir
+            .join(format!("{template_name}.json"));
         std::fs::read_to_string(&path)
             .map_err(|err| format!("无法读取模板 {}: {err}", path.display()))
     }
@@ -332,12 +371,7 @@ impl Engine {
     }
 
     /// Runs a batch and reports the progress through the event sink.
-    pub fn process_batch(
-        &self,
-        sink: Arc<dyn EventSink>,
-        batch_id: &str,
-        params: BatchParams,
-    ) {
+    pub fn process_batch(&self, sink: Arc<dyn EventSink>, batch_id: &str, params: BatchParams) {
         let total = params.files.len();
         let flag = Arc::new(AtomicBool::new(false));
         {
@@ -351,11 +385,39 @@ impl Engine {
             "total": total,
         }));
 
-        let template_content = match &params.template_name {
-            Some(name) => match self.template_content(name) {
-                Ok(content) => content,
-                Err(err) => {
-                    log::error!("批次 {batch_id}: 无法加载模板 {name}: {err}");
+        let signature_only =
+            signature::spec_from_overrides(params.style_overrides.as_ref()).is_some();
+        let template_content = if signature_only {
+            "[]".to_string()
+        } else {
+            match &params.template_name {
+                Some(name) => match self.template_content(name) {
+                    Ok(content) => content,
+                    Err(err) => {
+                        log::error!("批次 {batch_id}: 无法加载模板 {name}: {err}");
+                        sink.emit(&serde_json::json!({
+                            "id": batch_id,
+                            "type": "error",
+                            "ok": false,
+                            "error": err,
+                        }));
+                        sink.emit(&serde_json::json!({
+                            "id": batch_id,
+                            "type": "complete",
+                            "total": total,
+                            "processed": 0,
+                            "success": 0,
+                            "skipped": 0,
+                            "failure": total,
+                            "percent": 100,
+                            "cancelled": false,
+                        }));
+                        self.drop_cancel(batch_id);
+                        return;
+                    }
+                },
+                None => {
+                    let err = "批次缺少模板名称".to_string();
                     sink.emit(&serde_json::json!({
                         "id": batch_id,
                         "type": "error",
@@ -376,28 +438,6 @@ impl Engine {
                     self.drop_cancel(batch_id);
                     return;
                 }
-            },
-            None => {
-                let err = "批次缺少模板名称".to_string();
-                sink.emit(&serde_json::json!({
-                    "id": batch_id,
-                    "type": "error",
-                    "ok": false,
-                    "error": err,
-                }));
-                sink.emit(&serde_json::json!({
-                    "id": batch_id,
-                    "type": "complete",
-                    "total": total,
-                    "processed": 0,
-                    "success": 0,
-                    "skipped": 0,
-                    "failure": total,
-                    "percent": 100,
-                    "cancelled": false,
-                }));
-                self.drop_cancel(batch_id);
-                return;
             }
         };
 
@@ -559,6 +599,7 @@ impl Engine {
 
         let mut exif = exif::read_exif(&source);
         apply_exif_overrides(&mut exif, effective_overrides.as_ref());
+        enrich_place(&source, &mut exif, effective_overrides.as_ref());
 
         // Only decode for palette extraction when template or overrides need it,
         // keeping legacy templates at zero extra overhead.
@@ -567,16 +608,17 @@ impl Engine {
                 .as_ref()
                 .and_then(|o| o.get("locked_palette"))
                 .is_some();
-        let photo_palette = if let Some(locked) = locked_palette_from_overrides(effective_overrides.as_ref()) {
-            locked
-        } else if needs_palette {
-            match io::load_image(&source) {
-                Ok(img) => palette::extract_palette(&img),
-                Err(_) => palette::PhotoPalette::default_neutral(),
-            }
-        } else {
-            palette::PhotoPalette::default_neutral()
-        };
+        let photo_palette =
+            if let Some(locked) = locked_palette_from_overrides(effective_overrides.as_ref()) {
+                locked
+            } else if needs_palette {
+                match io::load_image(&source) {
+                    Ok(img) => palette::extract_palette(&img),
+                    Err(_) => palette::PhotoPalette::default_neutral(),
+                }
+            } else {
+                palette::PhotoPalette::default_neutral()
+            };
 
         let context = build_context(&source, &exif, &photo_palette);
 
@@ -615,6 +657,17 @@ impl Engine {
         } else {
             nodes
         };
+
+        let mut nodes = nodes;
+        apply_template_settings(
+            &mut nodes,
+            params.template_name.as_deref(),
+            effective_overrides.as_ref(),
+            &exif,
+            image_size(&source).map(|(width, _)| width),
+            image_size(&source).map(|(_, height)| height),
+        );
+        self.apply_signature(&mut nodes, effective_overrides.as_ref());
 
         match start_process(
             nodes,
@@ -726,10 +779,7 @@ fn build_context(
 }
 
 /// Merges global style overrides with per-photo overrides (per-photo wins).
-pub(crate) fn merge_style_overrides(
-    global: Option<&Json>,
-    per_photo: Option<&Json>,
-) -> Option<Json> {
+pub fn merge_style_overrides(global: Option<&Json>, per_photo: Option<&Json>) -> Option<Json> {
     match (global, per_photo) {
         (None, None) => None,
         (Some(g), None) => Some(g.clone()),
@@ -741,7 +791,9 @@ pub(crate) fn merge_style_overrides(
                     continue;
                 }
                 if k == "exif_overrides" {
-                    if let (Some(Json::Object(ge)), Json::Object(pe)) = (merged.get("exif_overrides"), v) {
+                    if let (Some(Json::Object(ge)), Json::Object(pe)) =
+                        (merged.get("exif_overrides"), v)
+                    {
                         let mut em = ge.clone();
                         for (ek, ev) in pe {
                             if !ev.is_null() {
@@ -752,11 +804,67 @@ pub(crate) fn merge_style_overrides(
                         continue;
                     }
                 }
+                if k == "template_settings" {
+                    // The per-style settings are merged *deeply* (per region
+                    // and per field) so that a per-photo tweak of a single
+                    // field does not drop the global settings of the other
+                    // fields of the same region.
+                    let merged_settings = template_settings::merge_template_settings(
+                        Some(&Json::Object(merged.clone())),
+                        Some(&Json::Object(serde_json::Map::from_iter([(
+                            "template_settings".to_string(),
+                            v.clone(),
+                        )]))),
+                    );
+                    if let Some(settings) = merged_settings {
+                        merged.insert(k.clone(), settings);
+                    }
+                    continue;
+                }
                 merged.insert(k.clone(), v.clone());
             }
             Some(Json::Object(merged))
         }
         (_, Some(p)) => Some(p.clone()),
+    }
+}
+
+/// Applies the per-style template settings to a rendered node list.
+///
+/// The very same function is used by the preview and by the export, so what
+/// the user sees in the canvas is what gets written to disk.
+pub(crate) fn apply_template_settings(
+    nodes: &mut Vec<Json>,
+    template_name: Option<&str>,
+    overrides: Option<&Json>,
+    exif: &exif::ExifData,
+    img_width: Option<u32>,
+    img_height: Option<u32>,
+) {
+    let settings = template_settings::TemplateSettings::from_overrides(overrides);
+    if settings.is_empty() {
+        return;
+    }
+    let context = template_settings::TextContext::from_exif(exif);
+    template_settings::apply_template_settings(
+        nodes,
+        template_name,
+        &settings,
+        &context,
+        img_width,
+        img_height,
+    );
+}
+
+fn enrich_place(path: &Path, data: &mut exif::ExifData, overrides: Option<&Json>) {
+    let needs_place = overrides
+        .and_then(|value| value.pointer("/template_settings/text"))
+        .and_then(Json::as_object)
+        .is_some_and(|regions| regions.values().any(|region| region["content"] == "place"));
+    if needs_place {
+        if let Some(place) = exif::embedded_place(path) {
+            data.insert("PlaceName".into(), place);
+        }
     }
 }
 
@@ -858,9 +966,17 @@ pub fn render_template(
     };
     let context = build_context(path, &exif, &photo_palette);
     let rendered = template::render(&environment, template_content, &context)?;
-    let nodes: Vec<Json> = serde_json::from_str(&rendered)
-        .map_err(|err| format!("模板输出不是合法的 JSON: {err}"))?;
-    start_process(nodes, Some(&path.to_string_lossy()), None, None, Some(90), Some(2), resources)
+    let nodes: Vec<Json> =
+        serde_json::from_str(&rendered).map_err(|err| format!("模板输出不是合法的 JSON: {err}"))?;
+    start_process(
+        nodes,
+        Some(&path.to_string_lossy()),
+        None,
+        None,
+        Some(90),
+        Some(2),
+        resources,
+    )
 }
 
 #[cfg(test)]
@@ -878,9 +994,6 @@ mod tests {
             relative_output_path(source, Some("/tmp/other")),
             PathBuf::from("a.jpg")
         );
-        assert_eq!(
-            relative_output_path(source, None),
-            PathBuf::from("a.jpg")
-        );
+        assert_eq!(relative_output_path(source, None), PathBuf::from("a.jpg"));
     }
 }

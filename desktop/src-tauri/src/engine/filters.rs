@@ -924,6 +924,27 @@ fn render_fitted_text(
     Ok(Some(cropped.resize(new_w, target_height)))
 }
 
+fn render_composite_text(
+    context: &PipelineContext,
+    key: &str,
+    text: &str,
+    default_font: &str,
+    default_height: u32,
+    default_color: [u8; 4],
+    resources: &Resources,
+) -> Result<Option<Img>, String> {
+    let font = context.get_str(&format!("{key}_font"));
+    let size = context.get_float(&format!("{key}_size"), 100.0).clamp(25.0, 300.0);
+    let color = context.get_color(&format!("{key}_color"), default_color)?;
+    render_fitted_text(
+        text,
+        font.as_deref().or(Some(default_font)),
+        (default_height as f64 * size / 100.0).round() as u32,
+        color,
+        resources,
+    )
+}
+
 /// Signed distance to a rounded box `[0, w] x [0, h]` with corner radius `r`.
 fn film_rounded_box_sdf(x: f32, y: f32, w: f32, h: f32, r: f32) -> f32 {
     let cx = w * 0.5;
@@ -1037,7 +1058,7 @@ pub fn film_frame(context: &mut PipelineContext, resources: &Resources) -> Resul
         let total_span = (count - 1) * pitch + hole_w;
         let start_x = canvas_w.saturating_sub(total_span) / 2;
 
-        for i in 0..count {
+        for i in 0..if context.get_bool("show_sprockets", true) { count } else { 0 } {
             let hx = start_x + i * pitch;
             draw_rounded_rect(&mut canvas, hx, top_hole_y, hole_w, hole_h, hole_r, hole_color);
             draw_rounded_rect(&mut canvas, hx, bot_hole_y, hole_w, hole_h, hole_r, hole_color);
@@ -1050,18 +1071,22 @@ pub fn film_frame(context: &mut PipelineContext, resources: &Resources) -> Resul
         let bot_text_y = bot_band_top + (bot_hole_y.saturating_sub(bot_band_top).saturating_sub(text_h)) / 2;
         let inset_x = side_w + (fw as f64 * 0.015).round() as u32;
 
-        if let Some(img) = render_fitted_text(
+        if let Some(img) = render_composite_text(
+            context,
+            "top_left",
             &top_left,
-            Some("AlibabaPuHuiTi-2-85-Bold.otf"),
+            "AlibabaPuHuiTi-2-85-Bold.otf",
             text_h,
             text_color,
             resources,
         )? {
             canvas.paste_masked(&img, inset_x as i64, top_text_y as i64);
         }
-        if let Some(img) = render_fitted_text(
+        if let Some(img) = render_composite_text(
+            context,
+            "top_right",
             &top_right,
-            Some("AlibabaPuHuiTi-2-85-Bold.otf"),
+            "AlibabaPuHuiTi-2-85-Bold.otf",
             text_h,
             text_color,
             resources,
@@ -1069,18 +1094,22 @@ pub fn film_frame(context: &mut PipelineContext, resources: &Resources) -> Resul
             let rx = canvas_w.saturating_sub(inset_x).saturating_sub(img.width);
             canvas.paste_masked(&img, rx as i64, top_text_y as i64);
         }
-        if let Some(img) = render_fitted_text(
+        if let Some(img) = render_composite_text(
+            context,
+            "bottom_left",
             &bottom_left,
-            Some("AlibabaPuHuiTi-2-85-Bold.otf"),
+            "AlibabaPuHuiTi-2-85-Bold.otf",
             text_h,
             text_color,
             resources,
         )? {
             canvas.paste_masked(&img, inset_x as i64, bot_text_y as i64);
         }
-        if let Some(img) = render_fitted_text(
+        if let Some(img) = render_composite_text(
+            context,
+            "bottom_right",
             &bottom_right,
-            Some("AlibabaPuHuiTi-2-85-Bold.otf"),
+            "AlibabaPuHuiTi-2-85-Bold.otf",
             text_h,
             text_color,
             resources,
@@ -1147,7 +1176,10 @@ pub fn glass_card(context: &mut PipelineContext, resources: &Resources) -> Resul
         );
 
         // 2. Apply translucent frosted tint, deterministic micro-grain, rounded mask, and luminous rim.
-        let tint_a = tint[3] as f32 / 255.0;
+        let tint_a = context.get("tint_opacity")
+            .and_then(|value| value.as_f64())
+            .map(|value| value.clamp(0.0, 100.0) as f32 / 100.0)
+            .unwrap_or(tint[3] as f32 / 255.0);
         let border_a = border_col[3] as f32 / 255.0;
         let rim_w = (base_dim * 0.0022).clamp(1.2, 3.0) as f32;
         let gw = card_w as f32;
@@ -1231,27 +1263,33 @@ pub fn glass_card(context: &mut PipelineContext, resources: &Resources) -> Resul
         let top_y = card_y + (card_h.saturating_sub(block_h)) / 2;
         let bot_y = top_y + top_h + line_gap;
 
-        if let Some(img) = render_fitted_text(
+        if let Some(img) = render_composite_text(
+            context,
+            "title",
             &title,
-            Some("AlibabaPuHuiTi-2-85-Bold.otf"),
+            "AlibabaPuHuiTi-2-85-Bold.otf",
             top_h,
             text_col,
             resources,
         )? {
             out.paste_masked(&img, (card_x + pad_x) as i64, top_y as i64);
         }
-        if let Some(img) = render_fitted_text(
+        if let Some(img) = render_composite_text(
+            context,
+            "subtitle",
             &subtitle,
-            Some("AlibabaPuHuiTi-2-45-Light.otf"),
+            "AlibabaPuHuiTi-2-45-Light.otf",
             bot_h,
             muted_col,
             resources,
         )? {
             out.paste_masked(&img, (card_x + pad_x) as i64, bot_y as i64);
         }
-        if let Some(img) = render_fitted_text(
+        if let Some(img) = render_composite_text(
+            context,
+            "right_top",
             &right_top,
-            Some("AlibabaPuHuiTi-2-85-Bold.otf"),
+            "AlibabaPuHuiTi-2-85-Bold.otf",
             top_h,
             text_col,
             resources,
@@ -1259,9 +1297,11 @@ pub fn glass_card(context: &mut PipelineContext, resources: &Resources) -> Resul
             let rx = (card_x + card_w).saturating_sub(pad_x).saturating_sub(img.width);
             out.paste_masked(&img, rx as i64, top_y as i64);
         }
-        if let Some(img) = render_fitted_text(
+        if let Some(img) = render_composite_text(
+            context,
+            "right_bottom",
             &right_bottom,
-            Some("AlibabaPuHuiTi-2-45-Light.otf"),
+            "AlibabaPuHuiTi-2-45-Light.otf",
             bot_h,
             muted_col,
             resources,
@@ -1275,6 +1315,142 @@ pub fn glass_card(context: &mut PipelineContext, resources: &Resources) -> Resul
 
     context.update_buffer(result);
     Ok(())
+}
+
+/// `signature` — stamps a transparent PNG signature onto the photo.
+///
+/// The signature is *independent* of the visual template: it is always the
+/// last node of the pipeline, therefore it ends up on top of the watermark
+/// block. A missing or broken signature never breaks the render — the photo
+/// is simply exported without it.
+///
+/// The node carries either the complete spec (nested under `signature`) or
+/// the flattened placement options next to the `signature_id`.
+pub fn signature(context: &mut PipelineContext, resources: &Resources) -> Result<(), String> {
+    let buffer = context.get_buffer()?;
+    if buffer.is_empty() {
+        return Ok(());
+    }
+
+    // The inline object carries the placement options; the node itself is the
+    // fallback for a flattened configuration.
+    let inline = context
+        .get("signature")
+        .and_then(|value| value.as_object().cloned());
+
+    let mut spec = match &inline {
+        Some(object) => crate::engine::signature::SignatureSpec::from_json(&Json::Object(
+            object.clone(),
+        )),
+        None => crate::engine::signature::SignatureSpec::from_json(&Json::Object(
+            context.config().clone(),
+        )),
+    };
+
+    if spec.id.trim().is_empty() {
+        // No signature was selected — nothing to do.
+        return Ok(());
+    }
+
+    // The stored signature provides the defaults; the node overrides every
+    // field it actually carries.
+    let stored = crate::engine::signature::read_sidecar(&resources.signatures_dir, spec.id.trim());
+    if spec.name.trim().is_empty() {
+        spec.name = stored.name;
+    }
+    if spec.png.trim().is_empty() {
+        spec.png = stored.png;
+    }
+    // A node that only carries the identifier inherits the stored placement.
+    if !carries_placement(&inline) {
+        spec.anchor = stored.anchor;
+        spec.size_mode = stored.size_mode;
+        spec.width = stored.width;
+        spec.opacity = stored.opacity;
+        spec.margin_x = stored.margin_x;
+        spec.margin_y = stored.margin_y;
+        spec.offset_x = stored.offset_x;
+        spec.offset_y = stored.offset_y;
+    }
+
+    // The placement options of the node override the stored ones — but only
+    // when the node actually carries them.
+    match &inline {
+        Some(object) => crate::engine::signature::merge_inline(&mut spec, object),
+        None => {
+            let config = context.config().clone();
+            crate::engine::signature::merge_inline(&mut spec, &config);
+        }
+    }
+
+    let png_path = match crate::engine::signature::resolve_png(&spec, &resources.signatures_dir) {
+        Ok(path) => path,
+        Err(err) => {
+            // A missing signature must not break the whole render — the photo
+            // is exported without it.
+            log::warn!("跳过签名: {err}");
+            return Ok(());
+        }
+    };
+    let png = match crate::engine::signature::load_signature_png(&png_path) {
+        Ok(png) => png,
+        Err(err) => {
+            log::warn!("跳过签名: 无法读取 {}: {err}", png_path.display());
+            return Ok(());
+        }
+    };
+    if png.width == 0 || png.height == 0 {
+        log::warn!("跳过签名: 图片为空 {}", png_path.display());
+        return Ok(());
+    }
+
+    let mut result: Buffer = Vec::with_capacity(buffer.len());
+    for image in buffer {
+        let (x, y, width, height) = crate::engine::signature::signature_rect(&spec, &image, &png);
+        if width == 0 || height == 0 {
+            result.push(image);
+            continue;
+        }
+        let scaled = if png.width == width && png.height == height {
+            (*png).clone()
+        } else {
+            png.resize(width, height)
+        };
+        let faded = crate::engine::signature::with_opacity(&scaled, spec.opacity);
+
+        let mut canvas = (*image).clone();
+        canvas.paste_masked(&faded, x, y);
+        result.push(Arc::new(canvas));
+    }
+
+    context.update_buffer(result);
+    Ok(())
+}
+
+/// `true` when the node carries at least one placement option.
+///
+/// A node that only carries the identifier inherits the stored placement of
+/// the signature.
+fn carries_placement(inline: &Option<serde_json::Map<String, Json>>) -> bool {
+    inline
+        .as_ref()
+        .map(|object| {
+            object.keys().any(|key| {
+                matches!(
+                    key.as_str(),
+                    "anchor"
+                        | "size_mode"
+                        | "size"
+                        | "width"
+                        | "opacity"
+                        | "margin_x"
+                        | "margin_y"
+                        | "offset_x"
+                        | "offset_y"
+                )
+            })
+        })
+        .unwrap_or(false)
 }
 
 #[cfg(test)]

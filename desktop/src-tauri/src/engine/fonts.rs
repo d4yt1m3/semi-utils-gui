@@ -24,6 +24,7 @@ pub const BASE_FONT_SIZE: f32 = 512.0;
 /// A loaded font.
 pub struct LoadedFont {
     font: FontVec,
+    fonts_dir: PathBuf,
 }
 
 impl LoadedFont {
@@ -43,7 +44,7 @@ pub fn load_font(font_path: Option<&str>, fonts_dir: &Path) -> Result<LoadedFont
                 candidate = fonts_dir.join(requested);
             }
             if candidate.is_file() {
-                if let Some(font) = load_font_file(&candidate) {
+                if let Some(font) = load_font_file(&candidate, fonts_dir) {
                     return Ok(font);
                 }
             }
@@ -61,21 +62,27 @@ pub fn load_font(font_path: Option<&str>, fonts_dir: &Path) -> Result<LoadedFont
     for fallback in fallbacks {
         let candidate = fonts_dir.join(fallback);
         if candidate.is_file() {
-            if let Some(font) = load_font_file(&candidate) {
+            if let Some(font) = load_font_file(&candidate, fonts_dir) {
                 return Ok(font);
             }
         }
     }
 
-    Err(format!("没有可用的字体 (字体目录: {})", fonts_dir.display()))
+    Err(format!(
+        "没有可用的字体 (字体目录: {})",
+        fonts_dir.display()
+    ))
 }
 
 /// Loads a font file.
-fn load_font_file(path: &Path) -> Option<LoadedFont> {
+fn load_font_file(path: &Path, fonts_dir: &Path) -> Option<LoadedFont> {
     let bytes = std::fs::read(path).ok()?;
     let font = FontVec::try_from_vec(bytes).ok()?;
     log::debug!("已加载字体: {}", path.display());
-    Some(LoadedFont { font })
+    Some(LoadedFont {
+        font,
+        fonts_dir: fonts_dir.to_path_buf(),
+    })
 }
 
 /// A glyph together with its bounding box (in the "la" coordinate system).
@@ -94,6 +101,18 @@ pub fn render_text(text: &str, font: &LoadedFont, color: Rgba) -> Img {
     let font_ref = font.font();
     let scaled = font_ref.as_scaled(scale);
 
+    let fallback = text
+        .chars()
+        .any(|character| !character.is_control() && scaled.glyph_id(character).0 == 0)
+        .then(|| {
+            load_font_file(
+                &font.fonts_dir.join("AlibabaPuHuiTi-2-45-Light.otf"),
+                &font.fonts_dir,
+            )
+        })
+        .flatten();
+    let fallback = fallback.as_ref().map(|font| font.font().as_scaled(scale));
+
     let ascent = scaled.ascent();
     let descent = scaled.descent();
     let canvas_height = (ascent - descent).max(1.0).ceil() as u32;
@@ -104,14 +123,20 @@ pub fn render_text(text: &str, font: &LoadedFont, color: Rgba) -> Img {
     let mut pen_x = 0f32;
 
     for character in text.chars() {
-        let glyph_id = scaled.glyph_id(character);
-        let advance = scaled.h_advance(glyph_id);
+        let glyph_font = fallback
+            .as_ref()
+            .filter(|fallback| {
+                scaled.glyph_id(character).0 == 0 && fallback.glyph_id(character).0 != 0
+            })
+            .unwrap_or(&scaled);
+        let glyph_id = glyph_font.glyph_id(character);
+        let advance = glyph_font.h_advance(glyph_id);
         let glyph = Glyph {
             id: glyph_id,
             position: point(pen_x, 0.0),
             scale,
         };
-        if let Some(outlined) = scaled.outline_glyph(glyph) {
+        if let Some(outlined) = glyph_font.outline_glyph(glyph) {
             let bounds = outlined.px_bounds();
             glyphs.push(PositionedGlyph {
                 min_x: bounds.min.x.floor() as i64,
@@ -241,9 +266,24 @@ mod tests {
     }
 
     #[test]
+    fn renders_chinese_with_a_latin_font() {
+        let dir = fonts_dir();
+        let latin = load_font(Some("Roboto-Regular.ttf"), &dir).unwrap();
+        let chinese = load_font(Some("AlibabaPuHuiTi-2-45-Light.otf"), &dir).unwrap();
+        assert_eq!(latin.font().glyph_id('苏').0, 0);
+        let from_latin = render_text("苏", &latin, [0, 0, 0, 255]);
+        let from_chinese = render_text("苏", &chinese, [0, 0, 0, 255]);
+        let trimmed = |image: &Img| {
+            let (x0, y0, x1, y1) = image.foreground_bbox(10.0, true, true, true, true);
+            image.crop(x0, y0, x1, y1)
+        };
+        assert_eq!(trimmed(&from_latin).data, trimmed(&from_chinese).data);
+    }
+
+    #[test]
     fn loads_the_bundled_font() {
-        let font = load_font(Some("AlibabaPuHuiTi-2-85-Bold.otf"), &fonts_dir())
-            .expect("font missing");
+        let font =
+            load_font(Some("AlibabaPuHuiTi-2-85-Bold.otf"), &fonts_dir()).expect("font missing");
         let scale = PxScale::from(BASE_FONT_SIZE);
         let scaled = font.font().as_scaled(scale);
         assert!(scaled.ascent() > 0.0);
@@ -251,8 +291,8 @@ mod tests {
 
     #[test]
     fn renders_text_with_a_visible_ink_box() {
-        let font = load_font(Some("AlibabaPuHuiTi-2-85-Bold.otf"), &fonts_dir())
-            .expect("font missing");
+        let font =
+            load_font(Some("AlibabaPuHuiTi-2-85-Bold.otf"), &fonts_dir()).expect("font missing");
         let image = render_text("NIKON", &font, [0, 0, 0, 255]);
         assert!(image.width > 0);
         assert!(image.height > 0);
@@ -262,8 +302,8 @@ mod tests {
 
     #[test]
     fn renders_an_empty_image_for_a_space() {
-        let font = load_font(Some("AlibabaPuHuiTi-2-85-Bold.otf"), &fonts_dir())
-            .expect("font missing");
+        let font =
+            load_font(Some("AlibabaPuHuiTi-2-85-Bold.otf"), &fonts_dir()).expect("font missing");
         let image = render_text(" ", &font, [0, 0, 0, 255]);
         // A space has no ink at all.
         assert!(image.data.chunks_exact(4).all(|pixel| pixel[3] == 0));

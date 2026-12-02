@@ -1,6 +1,10 @@
+import * as React from "react";
+
 import { Camera, FolderPlus, ImagePlus, Loader2, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { signatureLayout } from "@/lib/signatures";
+import type { SignatureSpec } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export interface PreviewCanvasProps {
@@ -11,6 +15,17 @@ export interface PreviewCanvasProps {
   zoomActual: boolean;
   error: string | null;
   hasPhoto: boolean;
+  /**
+   * The signature that is stamped onto the photo.
+   *
+   * The handle is dragged directly on the canvas; `onPosition` receives the
+   * new offsets in percent of the photo size.
+   */
+  signature?: {
+    spec: SignatureSpec;
+    png: string;
+    onPosition: (x: number, y: number) => void;
+  };
   onImportFiles: () => void;
   onImportFolder: () => void;
 }
@@ -23,28 +38,135 @@ export function PreviewCanvas({
   zoomActual,
   error,
   hasPhoto,
+  signature,
   onImportFiles,
   onImportFolder,
 }: PreviewCanvasProps) {
-  const src = comparing ? originalSrc || watermarkSrc : watermarkSrc;
+  // The live drag position (in percent of the photo size). It is `null` when
+  // the signature is not being dragged.
+  const [drag, setDrag] = React.useState<{ x: number; y: number } | null>(null);
+  const [photoRatio, setPhotoRatio] = React.useState(1);
+  const [pngRatio, setPngRatio] = React.useState(1);
+  const origin = React.useRef<{ x: number; y: number } | null>(null);
+  const src = comparing || drag ? originalSrc || watermarkSrc : watermarkSrc;
+  const spec = signature?.spec;
+
+  // The layout of the signature — it mirrors the engine one to one.
+  const layout = React.useMemo(
+    () =>
+      spec
+        ? signatureLayout(spec, photoRatio, pngRatio, drag ?? undefined)
+        : { width: 0, height: 0, left: 0, top: 0 },
+    [spec, photoRatio, pngRatio, drag],
+  );
+
+  /**
+   * Converts the pointer position into the offset of the signature.
+   *
+   * The offset is relative to the *anchor* of the signature, therefore the
+   * signature stays in its corner while it is dragged around. The engine
+   * clamps the final position to the photo — the preview does the very same,
+   * therefore the handle never leaves the frame.
+   */
+  const move = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const start = origin.current;
+    const bounds = event.currentTarget.parentElement?.getBoundingClientRect();
+    if (!start || !bounds?.width || !bounds.height || !spec) return null;
+
+    // The pointer position in percent of the photo.
+    const pointerX = ((event.clientX - bounds.left) / bounds.width) * 100;
+    const pointerY = ((event.clientY - bounds.top) / bounds.height) * 100;
+
+    // The signature is centered on the pointer.
+    const centerX = pointerX - layout.width / 2;
+    const centerY = pointerY - layout.height / 2;
+
+    // The anchor position of the signature (without the free-form offset).
+    const base = signatureLayout(
+      { ...spec, offset_x: 0, offset_y: 0 },
+      photoRatio,
+      pngRatio,
+    );
+
+    return {
+      x: Math.round((centerX - base.left) * 10) / 10,
+      y: Math.round((centerY - base.top) * 10) / 10,
+    };
+  };
 
   return (
     <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-studio-canvas">
       {hasPhoto ? (
         <>
-          <div className="relative min-h-0 flex-1 overflow-auto">
+          <div className="relative min-h-0 flex-1 overflow-auto [container-type:size]">
             <div className="flex h-full w-full items-center justify-center p-6">
               {src ? (
-                <img
-                  key={src}
-                  src={src}
-                  alt="预览"
-                  draggable={false}
-                  className={cn(
-                    "select-none rounded-sm shadow-2xl shadow-black/30 ring-1 ring-black/10 transition-opacity duration-150",
-                    zoomActual ? "max-w-none" : "max-h-full max-w-full object-contain",
+                <div className={cn("relative grid place-items-center", zoomActual ? "shrink-0" : "max-h-full max-w-full")}
+                  style={zoomActual ? undefined : { width: `min(100%, calc((100cqh - 48px) * ${photoRatio}))`, aspectRatio: photoRatio }}>
+                  <img
+                    key={src}
+                    src={src}
+                    alt="预览"
+                    draggable={false}
+                    onLoad={(event) => {
+                      const { naturalWidth, naturalHeight } = event.currentTarget;
+                      if (naturalHeight) setPhotoRatio(naturalWidth / naturalHeight);
+                    }}
+                    className={cn(
+                      "block select-none rounded-sm shadow-2xl shadow-black/30 ring-1 ring-black/10",
+                      zoomActual ? "max-w-none" : "size-full object-contain",
+                    )}
+                  />
+                  {signature && spec && !comparing && (
+                    <button
+                      type="button"
+                      aria-label="拖动调整签名位置"
+                      title="拖动调整签名位置"
+                      className="absolute touch-none cursor-move rounded focus-visible:ring-2 hover:ring-1 hover:ring-primary/70"
+                      style={{
+                        width: `${layout.width}%`,
+                        height: `${layout.height}%`,
+                        left: `${layout.left}%`,
+                        top: `${layout.top}%`,
+                      }}
+                      onPointerDown={(event) => {
+                        if (event.button !== 0) return;
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        origin.current = { x: event.clientX, y: event.clientY };
+                      }}
+                      onPointerMove={(event) => {
+                        const next = move(event);
+                        if (next) setDrag(next);
+                      }}
+                      onPointerUp={(event) => {
+                        const next = move(event);
+                        origin.current = null;
+                        setDrag(null);
+                        if (next) signature.onPosition(next.x, next.y);
+                      }}
+                      onPointerCancel={() => { origin.current = null; setDrag(null); }}
+                      onKeyDown={(event) => {
+                        const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+                        if (!delta) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        // The arrow keys nudge the signature by 1% of the photo.
+                        signature.onPosition(
+                          Math.round((spec.offset_x + delta[0]) * 10) / 10,
+                          Math.round((spec.offset_y + delta[1]) * 10) / 10,
+                        );
+                      }}
+                    >
+                      <img alt="" src={signature.png} draggable={false}
+                        onLoad={(event) => {
+                          const { naturalWidth, naturalHeight } = event.currentTarget;
+                          if (naturalHeight) setPngRatio(naturalWidth / naturalHeight);
+                        }}
+                        className="pointer-events-none size-full object-fill"
+                        style={{ opacity: drag ? spec.opacity : 0 }} />
+                    </button>
                   )}
-                />
+                </div>
               ) : (
                 <div className="flex flex-col items-center gap-3 text-muted-foreground">
                   <Loader2 className="size-6 animate-spin" />

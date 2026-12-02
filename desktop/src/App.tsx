@@ -14,6 +14,10 @@ import { useConfig } from "@/hooks/use-config";
 import { useLibrary } from "@/hooks/use-library";
 import { usePhotoPreview } from "@/hooks/use-photo-preview";
 import { useProcess } from "@/hooks/use-process";
+import { useSignatures } from "@/hooks/use-signatures";
+import { SignatureSettings } from "@/components/inspector/signature-settings";
+import { signatureTemplateKey } from "@/lib/signatures";
+import { useTemplateSettings } from "@/hooks/use-template-settings";
 import {
   analyzePhotoPalette,
   isTauriRuntime,
@@ -64,9 +68,19 @@ export default function App() {
     ? perPhotoOverrides[activePhoto.path]
     : undefined;
 
+  const templateSettings = useTemplateSettings(
+    draft.template_name,
+    activePhoto?.path,
+    editScope === "photo",
+  );
+  const signatures = useSignatures();
+  const signature = signatures.active;
   const effectiveOverrides = React.useMemo(
-    () => mergeStyleOverrides(globalOverrides, activePhotoOverride),
-    [globalOverrides, activePhotoOverride],
+    () => signature ? { signature } : {
+      ...mergeStyleOverrides(globalOverrides, activePhotoOverride),
+      template_settings: templateSettings.effective,
+    },
+    [globalOverrides, activePhotoOverride, templateSettings.effective, signature],
   );
 
   const overriddenPaths = React.useMemo(
@@ -93,10 +107,33 @@ export default function App() {
     };
   }, [activePhoto?.path]);
 
+  // Warn the user when the PNG of the active signature cannot be read — the
+  // signature would silently be skipped during the export.
+  const signatureVerified = React.useRef(false);
+  React.useEffect(() => {
+    const id = signature?.id;
+    if (!id || !isTauriRuntime()) {
+      signatureVerified.current = false;
+      return;
+    }
+    let cancelled = false;
+    void signatures.verify(id).then((result) => {
+      if (cancelled || !result || result.ok) return;
+      if (signatureVerified.current) return;
+      signatureVerified.current = true;
+      toast.error("签名图片无法读取", {
+        description: `${result.error || "导出时该签名会被跳过"}`,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [signature?.id, signatures.verify]);
+
   const preview = usePhotoPreview({
     path: activePhoto?.path ?? null,
     templateName: draft.template_name,
-    templateContent: draft.template,
+    templateContent: signature ? "[]" : draft.template,
     styleOverrides: effectiveOverrides,
   });
 
@@ -144,19 +181,13 @@ export default function App() {
   /* ---------------------------------------------------------------- */
 
   React.useEffect(() => {
-    const isTyping = (target: EventTarget | null) => {
-      if (!(target instanceof HTMLElement)) return false;
-      const tag = target.tagName;
-      return (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
-        target.isContentEditable
-      );
-    };
-
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isTyping(event.target)) return;
+      if (event.defaultPrevented) return;
+      const target = event.target;
+      if (target instanceof HTMLElement &&
+        (target.isContentEditable || target.closest("input, textarea, select, button, summary, a[href]"))) {
+        return;
+      }
 
       if (event.code === "Space") {
         event.preventDefault();
@@ -235,6 +266,10 @@ export default function App() {
       toast.error("请先选择输出目录");
       return;
     }
+    const photoSettings = { ...perPhotoOverrides };
+    for (const [path, settings] of Object.entries(templateSettings.perPhoto)) {
+      photoSettings[path] = { ...photoSettings[path], template_settings: settings };
+    }
     await processApi.start({
       files,
       input_folder: draft.input_folder,
@@ -243,11 +278,8 @@ export default function App() {
       override_existed: draft.override_existed,
       quality: draft.quality,
       subsampling: draft.subsampling,
-      style_overrides: globalOverrides,
-      per_photo_overrides:
-        Object.keys(perPhotoOverrides).length > 0
-          ? perPhotoOverrides
-          : undefined,
+      style_overrides: signature ? { signature } : { ...globalOverrides, template_settings: templateSettings.global },
+      per_photo_overrides: !signature && Object.keys(photoSettings).length > 0 ? photoSettings : undefined,
     });
   }, [
     library.selected,
@@ -259,6 +291,9 @@ export default function App() {
     draft.subsampling,
     globalOverrides,
     perPhotoOverrides,
+    templateSettings.global,
+    templateSettings.perPhoto,
+    signature,
     processApi,
   ]);
 
@@ -402,6 +437,11 @@ export default function App() {
               zoomActual={zoomActual}
               error={preview.error}
               hasPhoto={Boolean(activePhoto)}
+              signature={signature && signatures.activePngUrl ? {
+                spec: signature,
+                png: signatures.activePngUrl,
+                onPosition: (offset_x, offset_y) => void signatures.persist({ offset_x, offset_y }),
+              } : undefined}
               onImportFiles={() => void library.importFiles()}
               onImportFolder={() => void library.importFolder()}
             />
@@ -445,12 +485,35 @@ export default function App() {
 
         <InspectorPanel
           templates={templates}
-          activeTemplate={draft.template_name}
-          onSelectTemplate={(name) => void configApi.selectTemplate(name)}
+          activeTemplate={signature ? signatureTemplateKey(signature.id) : draft.template_name}
+          signatureCards={signatures.signatures.map(({ id, name }) => ({ key: signatureTemplateKey(id), name }))}
+          signaturePreviews={Object.fromEntries(
+            Object.entries(signatures.pngUrls).map(([id, url]) => [
+              signatureTemplateKey(id),
+              url,
+            ]),
+          )}
+          onAddSignature={async () => { await signatures.importPng(); }}
+          signatureSettings={signature && <SignatureSettings key={signature.id} spec={signature}
+            onChange={(patch) => void signatures.persist(patch)}
+            onReset={() => void signatures.reset(signature.id)}
+            onDelete={() => void signatures.remove(signature.id)} />}
+          onSelectTemplate={(name) => {
+            const selected = signatures.signatures.find(({ id }) => signatureTemplateKey(id) === name);
+            if (selected) signatures.select(selected.id);
+            else {
+              signatures.clear();
+              void configApi.selectTemplate(name);
+            }
+          }}
           onDeleteTemplate={async (name) => {
-            await configApi.removeTemplate(name);
+            const selected = signatures.signatures.find(({ id }) => signatureTemplateKey(id) === name);
+            if (selected) await signatures.remove(selected.id);
+            else await configApi.removeTemplate(name);
           }}
           overrides={effectiveOverrides}
+          templateSettings={templateSettings.displayed}
+          onTemplateSettingsChange={templateSettings.update}
           editScope={editScope}
           hasPhotoOverride={Boolean(activePhotoOverride)}
           onEditScopeChange={setEditScope}

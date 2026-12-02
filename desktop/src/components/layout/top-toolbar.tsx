@@ -7,12 +7,10 @@ import {
   FolderPlus,
   Images,
   Loader2,
-  Moon,
   ScanEye,
-  Sun,
 } from "lucide-react";
 
-import { useTheme } from "@/components/theme-provider";
+import { Settings } from "@/components/settings";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -85,7 +83,6 @@ export function TopToolbar({
   onRevealOutput,
   onExport,
 }: TopToolbarProps) {
-  const { resolvedTheme, toggleTheme } = useTheme();
   const comparePointerDown = React.useRef(false);
   const compareRef = React.useRef(onCompareChange);
   compareRef.current = onCompareChange;
@@ -233,19 +230,7 @@ export function TopToolbar({
           </TooltipTrigger>
           <TooltipContent side="bottom">在文件管理器中打开输出目录</TooltipContent>
         </Tooltip>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={toggleTheme}
-          aria-label="切换主题"
-          className="size-8"
-        >
-          {resolvedTheme === "dark" ? (
-            <Sun className="size-4" />
-          ) : (
-            <Moon className="size-4" />
-          )}
-        </Button>
+        <Settings version={appVersion} busy={exporting || saveStatus === "saving" || saveStatus === "error"} />
         <Button
           size="sm"
           onClick={onExport}

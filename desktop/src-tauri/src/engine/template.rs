@@ -561,7 +561,7 @@ fn find_processors(nodes: &[Json], processor_name: &str) -> Vec<usize> {
 }
 
 /// Removes every node that uses the given processor.
-fn remove_processors(nodes: &mut Vec<Json>, processor_name: &str) {
+pub(crate) fn remove_processors(nodes: &mut Vec<Json>, processor_name: &str) {
     let mut index = 0;
     while index < nodes.len() {
         let matches = nodes[index]
@@ -778,6 +778,7 @@ mod tests {
             templates_dir: std::path::PathBuf::from("."),
             fonts_dir: std::path::PathBuf::from("."),
             logos_dir: std::path::PathBuf::from("."),
+            signatures_dir: std::path::PathBuf::from("."),
             cache_dir: std::path::PathBuf::from("."),
             config_path: std::path::PathBuf::from("config.ini"),
         }

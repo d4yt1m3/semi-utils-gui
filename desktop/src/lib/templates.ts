@@ -1,9 +1,10 @@
 /**
  * Helpers for the bundled visual template previews.
  *
- * The seven templates that ship with the application have a rendered preview
- * in `desktop/public/previews/`. Custom templates get a generated fallback
- * card instead.
+ * The templates that ship with the application have a rendered preview in
+ * `desktop/public/previews/` and belong to one of the gallery categories.
+ * Custom templates get a generated fallback card instead and always live in
+ * the `自定义` category.
  */
 
 export const BUILTIN_TEMPLATE_PREVIEWS: Record<string, string> = {
@@ -40,4 +41,127 @@ export function templateAccent(templateName: string): string {
     hash = (hash * 31 + templateName.charCodeAt(index)) % 360;
   }
   return `hsl(${hash} 62% 52%)`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Categories                                                          */
+/* ------------------------------------------------------------------ */
+
+/** Identifier of a first level gallery category. */
+export type TemplateCategoryId =
+  | "blur"
+  | "logo"
+  | "params"
+  | "frame"
+  | "custom";
+
+export interface TemplateCategory {
+  id: TemplateCategoryId;
+  label: string;
+}
+
+/**
+ * Members of every category, in the order they are shown in the gallery.
+ *
+ * Every bundled template is listed exactly once; a template that is missing
+ * from this table (a user created one) is treated as a custom template.
+ */
+const CATEGORY_MEMBERS: Record<TemplateCategoryId, readonly string[]> = {
+  blur: [
+    "背景模糊",
+    "尼康专用背景模糊",
+    "索尼专用背景模糊",
+    "富士专用背景模糊",
+    "小红书3比4画幅",
+    "磨砂玻璃浮卡",
+  ],
+  logo: ["logo居中", "标准水印", "标准水印2", "色卡画廊", "美术馆卡纸"],
+  params: ["右下角参数", "文件夹名+右下角参数"],
+  frame: [
+    "拍立得",
+    "135胶片底片",
+    "哈苏中画幅1比1",
+    "电影宽银幕",
+    "暗黑徕卡极简",
+    "暗房黑边留白",
+  ],
+  custom: [],
+};
+
+/** The first level categories of the template gallery, in display order. */
+export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = [
+  { id: "blur", label: "背景模糊" },
+  { id: "logo", label: "Logo 水印" },
+  { id: "params", label: "参数水印" },
+  { id: "frame", label: "边框与画幅" },
+  { id: "custom", label: "自定义" },
+];
+
+/** Category of every bundled template, built from {@link CATEGORY_MEMBERS}. */
+const TEMPLATE_CATEGORY_BY_NAME: Record<string, TemplateCategoryId> = (() => {
+  const map: Record<string, TemplateCategoryId> = {};
+  for (const category of TEMPLATE_CATEGORIES) {
+    for (const name of CATEGORY_MEMBERS[category.id]) {
+      map[name] = category.id;
+    }
+  }
+  return map;
+})();
+
+/** Sort rank of every bundled template — defines the order inside a category. */
+const TEMPLATE_RANK_BY_NAME: Record<string, number> = (() => {
+  const rank: Record<string, number> = {};
+  let index = 0;
+  for (const category of TEMPLATE_CATEGORIES) {
+    for (const name of CATEGORY_MEMBERS[category.id]) {
+      rank[name] = index;
+      index += 1;
+    }
+  }
+  return rank;
+})();
+
+/**
+ * The category a template belongs to.
+ *
+ * Templates that are not part of the bundled set are custom ones and always
+ * end up in the `自定义` category.
+ */
+export function templateCategory(templateName: string): TemplateCategoryId {
+  return TEMPLATE_CATEGORY_BY_NAME[templateName] ?? "custom";
+}
+
+/** The templates of every category, keyed by category id. */
+export type TemplateCategoryGroups = Record<TemplateCategoryId, string[]>;
+
+/**
+ * Splits the given templates into the gallery categories.
+ *
+ * The order inside a category follows the bundled order; custom templates
+ * keep the order in which they were given.
+ */
+export function groupTemplatesByCategory(
+  templates: readonly string[],
+): TemplateCategoryGroups {
+  const groups: TemplateCategoryGroups = {
+    blur: [],
+    logo: [],
+    params: [],
+    frame: [],
+    custom: [],
+  };
+
+  for (const name of templates) {
+    groups[templateCategory(name)].push(name);
+  }
+
+  for (const category of TEMPLATE_CATEGORIES) {
+    groups[category.id].sort((a, b) => {
+      const rankA = TEMPLATE_RANK_BY_NAME[a] ?? Number.MAX_SAFE_INTEGER;
+      const rankB = TEMPLATE_RANK_BY_NAME[b] ?? Number.MAX_SAFE_INTEGER;
+      return rankA - rankB;
+    });
+  }
+
+  return groups;
 }

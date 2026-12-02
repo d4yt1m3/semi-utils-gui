@@ -24,6 +24,8 @@ pub struct AppPaths {
     pub resource_dir: PathBuf,
     /// `<data_dir>/templates`.
     pub templates_dir: PathBuf,
+    /// `<data_dir>/signatures` — the PNG signatures and their sidecars.
+    pub signatures_dir: PathBuf,
     /// `<data_dir>/config.ini`.
     pub config_path: PathBuf,
     /// Directory used for log files.
@@ -42,6 +44,7 @@ impl AppPaths {
         let config_dir = repo_root.join("config");
         Self {
             templates_dir: config_dir.join("templates"),
+            signatures_dir: config_dir.join("signatures"),
             config_path: config_dir.join("config.ini"),
             data_dir: config_dir.clone(),
             resource_dir: config_dir,
@@ -98,6 +101,7 @@ pub fn resolve(app: &AppHandle) -> Result<AppPaths, String> {
 
     Ok(AppPaths {
         templates_dir: data_dir.join("templates"),
+        signatures_dir: data_dir.join("signatures"),
         config_path: data_dir.join("config.ini"),
         data_dir,
         resource_dir,
@@ -118,6 +122,12 @@ pub fn initialize(app: &AppHandle) -> Result<AppPaths, String> {
         format!(
             "无法创建模板目录 {}: {e}",
             paths.templates_dir.display()
+        )
+    })?;
+    fs::create_dir_all(&paths.signatures_dir).map_err(|e| {
+        format!(
+            "无法创建签名目录 {}: {e}",
+            paths.signatures_dir.display()
         )
     })?;
     if let Err(err) = fs::create_dir_all(&paths.log_dir) {
@@ -148,6 +158,12 @@ pub fn initialize(app: &AppHandle) -> Result<AppPaths, String> {
     let default_templates = paths.resource_dir.join("templates");
     if ensure_default_templates(&paths.templates_dir, &default_templates)? {
         log::info!("已初始化默认模板: {}", paths.templates_dir.display());
+    }
+
+    // The signature gallery starts out empty — every signature is imported by
+    // the user. The folder is created above, therefore it always exists.
+    if let Err(err) = crate::commands::signatures::ensure_signature_dir(&paths.signatures_dir) {
+        log::warn!("无法创建签名目录 {}: {err}", paths.signatures_dir.display());
     }
 
     Ok(paths)

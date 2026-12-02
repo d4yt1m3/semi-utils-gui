@@ -3,12 +3,16 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
   AppConfigResponse,
+  ImportSignaturePayload,
   PhotoEntry,
   PhotoPalette,
   PreviewImageResponse,
   ProcessEvent,
   RenderPreviewPayload,
   SaveConfigPayload,
+  SignatureListResponse,
+  SignatureSpec,
+  SignatureVerifyResponse,
   StartProcessPayload,
 } from "./types";
 
@@ -104,6 +108,48 @@ export const analyzePhotoPalette = (path: string) =>
 /** Returns a small thumbnail of an image for the filmstrip. */
 export const getThumbnail = (path: string) =>
   call<PreviewImageResponse>("get_thumbnail", { path });
+
+/* ------------------------------------------------------------------ */
+/* Signatures                                                          */
+/* ------------------------------------------------------------------ */
+
+/** Lists every signature of the signature folder. */
+export const listSignatures = () =>
+  call<SignatureListResponse>("list_signatures");
+
+/** Returns the spec of a signature. */
+export const getSignature = (signatureId: string) =>
+  call<SignatureSpec>("get_signature", { signature_id: signatureId });
+
+/** Saves the spec of a signature. */
+export const saveSignature = (signatureId: string, spec: SignatureSpec) =>
+  call<SignatureSpec>("save_signature", { signature_id: signatureId, spec });
+
+/** Deletes a signature (the sidecar and the PNG). */
+export const deleteSignature = (signatureId: string) =>
+  call<void>("delete_signature", { signature_id: signatureId });
+
+/** Copies a PNG into the signature folder and creates the sidecar. */
+export const importSignaturePng = (payload: ImportSignaturePayload) =>
+  call<SignatureSpec>("import_signature_png", { payload });
+
+/** Opens the native file picker for a signature PNG. */
+export const pickSignatureImage = (defaultPath?: string) =>
+  call<string | null>("pick_signature_image", {
+    default_path: defaultPath ?? "",
+  });
+
+/** Returns the absolute path of the PNG of a signature. */
+export const getSignaturePng = (signatureId: string) =>
+  call<string>("get_signature_png", { signature_id: signatureId });
+
+/** Checks that the PNG of a signature exists and can be decoded. */
+export const verifySignature = (signatureId: string) =>
+  call<SignatureVerifyResponse>("verify_signature", { signature_id: signatureId });
+
+/** Restores the default placement of a signature. */
+export const resetSignature = (signatureId: string) =>
+  call<SignatureSpec>("reset_signature", { signature_id: signatureId });
 
 /** Starts a batch export and returns its identifier. */
 export const startProcess = (payload: StartProcessPayload) =>

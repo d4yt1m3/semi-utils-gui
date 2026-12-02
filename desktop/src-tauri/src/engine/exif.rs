@@ -35,11 +35,17 @@ pub fn read_exif(path: &Path) -> ExifData {
         .map(|v| v.to_ascii_lowercase())
         .unwrap_or_default();
 
-    let try_fast_rust = matches!(ext.as_str(), "jpg" | "jpeg" | "tif" | "tiff" | "png" | "webp");
+    let try_fast_rust = matches!(
+        ext.as_str(),
+        "jpg" | "jpeg" | "tif" | "tiff" | "png" | "webp"
+    );
     if try_fast_rust {
         let fast = read_exif_pure_rust(path);
         // If we extracted core camera metadata (or if exiftool isn't available), return immediately!
-        if fast.contains_key("CameraModelName") || fast.contains_key("Make") || fast.contains_key("ISO") {
+        if fast.contains_key("CameraModelName")
+            || fast.contains_key("Make")
+            || fast.contains_key("ISO")
+        {
             return fast;
         }
         if let Some(tool) = find_exiftool() {
@@ -63,11 +69,15 @@ pub fn read_exif(path: &Path) -> ExifData {
 /// The lookup order matches `core.util.get_exiftool_path`:
 ///
 /// 1. `SEMI_UTILS_EXIFTOOL_PATH`
-/// 2. `<resource dir>/../exiftool/exiftool`
+/// 2. The bundled ExifTool beside the executable or in macOS Resources.
 /// 3. `./exiftool/exiftool`
 /// 4. `exiftool` on the `PATH`
 pub fn find_exiftool() -> Option<PathBuf> {
-    let name = if cfg!(windows) { "exiftool.exe" } else { "exiftool" };
+    let name = if cfg!(windows) {
+        "exiftool.exe"
+    } else {
+        "exiftool"
+    };
 
     if let Ok(value) = std::env::var(ENV_EXIFTOOL_PATH) {
         let candidate = PathBuf::from(value);
@@ -79,6 +89,13 @@ pub fn find_exiftool() -> Option<PathBuf> {
 
     if let Ok(current_exe) = std::env::current_exe() {
         if let Some(parent) = current_exe.parent() {
+            #[cfg(target_os = "macos")]
+            {
+                let candidate = parent.join("../Resources/exiftool").join(name);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
             let candidate = parent.join("exiftool").join(name);
             if candidate.exists() {
                 return Some(candidate);
@@ -153,7 +170,10 @@ fn read_exif_with_exiftool(tool: &Path, path: &Path) -> Option<ExifData> {
             continue;
         }
         // Pillow drops every non ASCII character of the value.
-        let value: String = value.chars().filter(|character| character.is_ascii()).collect();
+        let value: String = value
+            .chars()
+            .filter(|character| character.is_ascii())
+            .collect();
         data.insert(key, value);
     }
 
@@ -197,6 +217,8 @@ pub fn read_exif_pure_rust(path: &Path) -> ExifData {
         (exif::Tag::DateTimeDigitized, "CreateDate"),
         (exif::Tag::DateTime, "ModifyDate"),
         (exif::Tag::ColorSpace, "ColorSpace"),
+        (exif::Tag::Artist, "Artist"),
+        (exif::Tag::Copyright, "Copyright"),
     ];
 
     for (tag, key) in simple {
@@ -204,6 +226,8 @@ pub fn read_exif_pure_rust(path: &Path) -> ExifData {
             data.insert((*key).to_string(), value);
         }
     }
+
+    read_gps(&exif, &mut data);
 
     // `exiftool` exposes the raw model name as `CameraModelName`.
     if let Some(model) = data.get("Model").cloned() {
@@ -234,14 +258,105 @@ pub fn read_exif_pure_rust(path: &Path) -> ExifData {
         data.insert("ExifImageHeight".to_string(), value);
     }
 
-    // The shutter speed is stored as an APEX value; `exiftool` converts it
-    // into a human readable fraction (`1/125`).
-    if let Some(apex) = read_rational(&exif, exif::Tag::ShutterSpeedValue) {
+    let apex = read_rational(&exif, exif::Tag::ShutterSpeedValue);
+    if let Some(apex) = apex {
         data.insert("ShutterSpeedValue".to_string(), format_apex(apex));
-        data.insert("ShutterSpeed".to_string(), format_shutter_speed(apex));
+    }
+    if let Some(seconds) = read_rational(&exif, exif::Tag::ExposureTime)
+        .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+    {
+        let shutter = if seconds < 1.0 {
+            format!("1/{:.0}", seconds.recip())
+        } else {
+            format_rational(seconds)
+        };
+        data.insert("ShutterSpeed".to_string(), shutter);
+    } else if let Some(apex) = apex {
+        data.insert("ShutterSpeed".to_string(), format_shutter_speed(-apex));
     }
 
     data
+}
+
+fn read_gps(exif: &exif::Exif, data: &mut ExifData) {
+    for (tag, reference, key, ref_key, positive, negative, limit) in [
+        (
+            exif::Tag::GPSLatitude,
+            exif::Tag::GPSLatitudeRef,
+            "GPSLatitude",
+            "GPSLatitudeRef",
+            "N",
+            "S",
+            90.0,
+        ),
+        (
+            exif::Tag::GPSLongitude,
+            exif::Tag::GPSLongitudeRef,
+            "GPSLongitude",
+            "GPSLongitudeRef",
+            "E",
+            "W",
+            180.0,
+        ),
+    ] {
+        let Some(field) = exif.get_field(tag, exif::In::PRIMARY) else {
+            continue;
+        };
+        let exif::Value::Rational(values) = &field.value else {
+            continue;
+        };
+        let [degrees, minutes, seconds] = values.as_slice() else {
+            continue;
+        };
+        let Some(direction) = read_field(exif, reference) else {
+            continue;
+        };
+        let direction = direction.trim();
+        let coordinate = degrees.to_f64() + minutes.to_f64() / 60.0 + seconds.to_f64() / 3600.0;
+        if (positive == direction || negative == direction) && (0.0..=limit).contains(&coordinate) {
+            data.insert(key.into(), format!("{coordinate:.5}"));
+            data.insert(ref_key.into(), direction.into());
+        }
+    }
+}
+
+pub(super) fn embedded_place(path: &Path) -> Option<String> {
+    let tool = find_exiftool()?;
+    let output = Command::new(tool)
+        .args([
+            "-j",
+            "-Country",
+            "-Country-PrimaryLocationName",
+            "-State",
+            "-Province-State",
+            "-City",
+            "-Location",
+            "--",
+        ])
+        .arg(path)
+        .output()
+        .ok()?;
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).ok()?;
+    let row = rows.first()?;
+    let mut parts = Vec::new();
+    for fields in [
+        &["Country", "Country-PrimaryLocationName"][..],
+        &["State", "Province-State"],
+        &["City"],
+        &["Location"],
+    ] {
+        if let Some(value) = fields
+            .iter()
+            .filter_map(|key| row.get(*key)?.as_str())
+            .map(str::trim)
+            .find(|value| !value.is_empty())
+        {
+            if !parts.contains(&value) {
+                parts.push(value);
+            }
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join("·"))
 }
 
 /// Reads the dimensions of an image without decoding the pixels.

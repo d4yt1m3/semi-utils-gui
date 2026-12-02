@@ -1,3 +1,5 @@
+import type { TemplateSettingsValue } from "@/lib/style-schema";
+
 /**
  * Types mirroring the Rust backend (`desktop/src-tauri`) 1:1.
  *
@@ -63,6 +65,87 @@ export interface ExifOverrides {
 export type AspectRatioPreset = "original" | "3:4" | "4:5" | "1:1" | "16:9";
 export type BackdropMode = "solid" | "adaptive" | "blur";
 
+/** The anchor of a signature on the photo. */
+export type SignatureAnchor =
+  | "top_left"
+  | "top_center"
+  | "top_right"
+  | "middle_left"
+  | "center"
+  | "middle_right"
+  | "bottom_left"
+  | "bottom_center"
+  | "bottom_right";
+
+/** How the width of a signature is expressed. */
+export type SignatureSizeMode = "percent" | "absolute";
+
+/**
+ * The description of a PNG signature.
+ *
+ * Mirrors `engine::signature::SignatureSpec` of the Rust backend — do not
+ * rename the fields, they are serialised with `rename_all = "snake_case"`.
+ */
+export interface SignatureSpec {
+  /** The identifier of the signature (the file name without the extension). */
+  id: string;
+  /** The display name of the signature. */
+  name: string;
+  /** The file name of the PNG inside the signature folder. */
+  png: string;
+  /** The anchor of the signature. */
+  anchor: SignatureAnchor;
+  /** The mode of `width`. */
+  size_mode: SignatureSizeMode;
+  /** The width of the signature (percent of the photo width or pixels). */
+  width: number;
+  /** The opacity of the signature (`0.0` – `1.0`). */
+  opacity: number;
+  /** The margin in percent of the photo width (horizontal). */
+  margin_x: number;
+  /** The margin in percent of the photo height (vertical). */
+  margin_y: number;
+  /** A free-form offset in percent of the photo width (added on top of the anchor). */
+  offset_x: number;
+  /** A free-form offset in percent of the photo height (added on top of the anchor). */
+  offset_y: number;
+  /** `true` when the signature was shipped with the application. */
+  builtin: boolean;
+}
+
+/** Payload returned by `verify_signature`. */
+export interface SignatureVerifyResponse {
+  /** The identifier of the signature. */
+  id: string;
+  /** `true` when the PNG exists and can be decoded. */
+  ok: boolean;
+  /** The width of the PNG in pixels (`0` when it could not be read). */
+  width: number;
+  /** The height of the PNG in pixels (`0` when it could not be read). */
+  height: number;
+  /** The reason the signature is not usable (empty when it is). */
+  error: string;
+}
+
+/** Payload returned by `list_signatures`. */
+export interface SignatureListResponse {
+  signatures: SignatureSpec[];
+  /** The absolute path of the signature folder. */
+  signatures_dir: string;
+  /** The identifiers of the built-in signatures. */
+  builtin_ids: string[];
+}
+
+/** Payload accepted by `import_signature_png`. */
+export interface ImportSignaturePayload {
+  /** The absolute path of the PNG that should be imported. */
+  path: string;
+  /** The identifier of the new signature (defaults to the file name). */
+  id?: string;
+  /** The display name of the new signature. */
+  name?: string;
+}
+
 /**
  * Visual tweaks that can be applied on top of a template.
  *
@@ -70,6 +153,8 @@ export type BackdropMode = "solid" | "adaptive" | "blur";
  * `start_process`, so what the user sees in the canvas is what gets exported.
  */
 export interface StyleOverrides {
+  /** Per-style fine settings of the built-in templates (样式设置). */
+  template_settings?: TemplateSettingsValue;
   /** Rounds the corners of the watermark block. */
   enable_rounded_corner?: boolean;
   /** Corner radius of the watermark block, in percent of the image height. */
@@ -88,6 +173,8 @@ export interface StyleOverrides {
   locked_palette?: string[];
   /** Manual EXIF field overrides applied before template rendering. */
   exif_overrides?: ExifOverrides;
+  /** The PNG signature that is stamped onto the photo. */
+  signature?: SignatureSpec;
 }
 
 /** Result of `preview_image`, `get_thumbnail` and `render_watermark_preview`. */
