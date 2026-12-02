@@ -1,0 +1,41 @@
+[
+  {
+    "processor_name": "margin",
+    "color": "#141413",
+    "top_margin": "{{ [vh(0.75), 5] | max }}",
+    "bottom_margin": "{{ [vh(0.75), 5] | max }}",
+    "left_margin": "{{ [vh(0.75), 5] | max }}",
+    "right_margin": "{{ [vh(0.75), 5] | max }}"
+  },
+  {
+    "processor_name": "margin",
+    "color": "#F8F7F3",
+    "top_margin": "{{ vh(6.0) }}",
+    "left_margin": "{{ vh(6.0) }}",
+    "right_margin": "{{ vh(6.0) }}",
+    "bottom_margin": "{{ vh(3.2) }}"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "{{ (exif.CameraModelName or exif.Model|default('DARKROOM PRINT')) | replace('_', ' ') }}   —   {{exif.FocalLengthIn35mmFormat|default(exif.FocalLength|default('-'))|replace(' ', '')}}  f/{{exif.AperatureValue or exif.FNumber|default('-')}}  {{exif.ShutterSpeed or exif.ExposureTime or exif.ShutterSpeedValue|default('-')}}s  ISO{{exif.ISO|default('0')}}",
+    "font_path": "AlibabaPuHuiTi-2-45-Light.otf",
+    "height": "{{ [vh(2.0), 13] | max }}",
+    "trim": true,
+    "color": "#3A3936"
+  },
+  {
+    "processor_name": "concat",
+    "select": [2, 3],
+    "direction": "vertical",
+    "alignment": "center",
+    "background_color": "#F8F7F3"
+  },
+  {
+    "processor_name": "margin",
+    "color": "#F8F7F3",
+    "top_margin": "0",
+    "bottom_margin": "{{ vh(6.8) }}",
+    "left_margin": "0",
+    "right_margin": "0"
+  }
+]

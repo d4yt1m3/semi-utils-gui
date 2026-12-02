@@ -1,0 +1,14 @@
+[
+  {
+    "processor_name": "film_frame",
+    "film_color": "#141413",
+    "hole_color": "#F4F3EE",
+    "text_color": "#E6A84C",
+    "strip_ratio": 0.125,
+    "side_padding_ratio": 0.026,
+    "top_left": "{{ (exif.CameraModelName or exif.Model|default('KODAK PORTRA 400')) | replace('_', ' ') | upper }}",
+    "top_right": "35MM  COLOR  NEGATIVE",
+    "bottom_left": "{{exif.FocalLengthIn35mmFormat|default(exif.FocalLength|default('-'))|replace(' ', '')}}  f/{{exif.AperatureValue or exif.FNumber|default('-')}}  {{exif.ShutterSpeed or exif.ExposureTime or exif.ShutterSpeedValue|default('-')}}s  ISO{{exif.ISO|default('400')}}",
+    "bottom_right": "{{ (exif.DateTimeOriginal or exif.CreateDate|default('36A'))[:10] }}   36A"
+  }
+]

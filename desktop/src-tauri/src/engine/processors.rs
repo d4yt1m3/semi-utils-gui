@@ -10,9 +10,8 @@ use crate::engine::Resources;
 pub fn category(name: &str) -> &'static str {
     match name {
         "blur" | "resize" | "trim" | "margin" | "margin_with_ratio" | "watermark"
-        | "watermark_with_timestamp" | "rounded_corner" | "shadow" | "crop" | "canvas_fit" => {
-            "filter"
-        }
+        | "watermark_with_timestamp" | "rounded_corner" | "shadow" | "crop" | "canvas_fit"
+        | "film_frame" | "glass_card" => "filter",
         "solid_color" | "gradient_color" | "rich_text" | "multi_rich_text" | "image"
         | "color_palette" => "generator",
         "alignment" | "concat" => "merger",
@@ -40,6 +39,8 @@ pub fn run(
         "shadow" => crate::engine::filters::shadow(context),
         "crop" => crate::engine::filters::crop(context),
         "canvas_fit" => crate::engine::filters::canvas_fit(context),
+        "film_frame" => crate::engine::filters::film_frame(context, resources),
+        "glass_card" => crate::engine::filters::glass_card(context, resources),
         "solid_color" => crate::engine::generators::solid_color(context),
         "gradient_color" => crate::engine::generators::gradient_color(context),
         "rich_text" => crate::engine::generators::rich_text(context, resources),

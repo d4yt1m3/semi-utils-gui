@@ -191,7 +191,11 @@ pub fn alignment(context: &mut PipelineContext) -> Result<(), String> {
 
     let horizontal = get_alignment(context, "horizontal_alignment", Alignment::Center);
     let vertical = get_alignment(context, "vertical_alignment", Alignment::Center);
-    let background = context.get_color("background", [255, 255, 255, 0])?;
+    let background = if context.get("background").is_some() {
+        context.get_color("background", [255, 255, 255, 0])?
+    } else {
+        context.get_color("background_color", [255, 255, 255, 0])?
+    };
     let offsets = parse_pairs(context.get_str("offsets").as_deref())?;
     let weights = parse_numbers(context.get_str("weights").as_deref())?;
 
@@ -259,7 +263,11 @@ pub fn concat(context: &mut PipelineContext) -> Result<(), String> {
         .and_then(|name| Direction::from_name(&name))
         .unwrap_or(Direction::Horizontal);
     let spacing = context.get_int("spacing", 10);
-    let background = context.get_color("background", [255, 255, 255, 0])?;
+    let background = if context.get("background").is_some() {
+        context.get_color("background", [255, 255, 255, 0])?
+    } else {
+        context.get_color("background_color", [255, 255, 255, 0])?
+    };
 
     if buffer.is_empty() {
         let canvas = Img::new(0, 0, background);

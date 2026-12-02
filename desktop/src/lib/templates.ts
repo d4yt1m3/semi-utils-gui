@@ -20,6 +20,12 @@ export const BUILTIN_TEMPLATE_PREVIEWS: Record<string, string> = {
   "美术馆卡纸": "/previews/museum_mat.jpeg",
   "拍立得": "/previews/polaroid.jpeg",
   "小红书3比4画幅": "/previews/xhs_3_4.jpeg",
+  "暗黑徕卡极简": "/previews/dark_leica.jpeg",
+  "135胶片底片": "/previews/film_135.jpeg",
+  "磨砂玻璃浮卡": "/previews/glass_card.jpeg",
+  "哈苏中画幅1比1": "/previews/hasselblad_1_1.jpeg",
+  "电影宽银幕": "/previews/cinema_letterbox.jpeg",
+  "暗房黑边留白": "/previews/darkroom_black.jpeg",
 };
 
 /** Returns the bundled preview of a template, or `null` for custom ones. */

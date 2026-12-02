@@ -147,7 +147,11 @@ pub fn margin(context: &mut PipelineContext) -> Result<(), String> {
     let right_margin = context.get_int("right_margin", 0);
     let top_margin = context.get_int("top_margin", 0);
     let bottom_margin = context.get_int("bottom_margin", 0);
-    let color = context.get_color("margin_color", [255, 255, 255, 255])?;
+    let color = if context.get("margin_color").is_some() {
+        context.get_color("margin_color", [255, 255, 255, 255])?
+    } else {
+        context.get_color("color", [255, 255, 255, 255])?
+    };
 
     let buffer = context.get_buffer()?;
     let mut result: Buffer = Vec::new();
@@ -893,6 +897,383 @@ pub fn canvas_fit(context: &mut PipelineContext) -> Result<(), String> {
         }
 
         result.push(Arc::new(canvas));
+    }
+
+    context.update_buffer(result);
+    Ok(())
+}
+
+/// Renders a trimmed, height-scaled text image using the bundled font loader.
+fn render_fitted_text(
+    text: &str,
+    font_path: Option<&str>,
+    target_height: u32,
+    color: [u8; 4],
+    resources: &Resources,
+) -> Result<Option<Img>, String> {
+    let trimmed_text = text.trim();
+    if trimmed_text.is_empty() || target_height == 0 {
+        return Ok(None);
+    }
+    let font = crate::engine::fonts::load_font(font_path, &resources.fonts_dir)?;
+    let raw = crate::engine::fonts::render_text(trimmed_text, &font, color);
+    let bbox = raw.foreground_bbox(10.0, true, true, true, true);
+    let cropped = raw.crop(bbox.0, bbox.1, bbox.2, bbox.3);
+    if cropped.width == 0 || cropped.height == 0 {
+        return Ok(None);
+    }
+    let factor = target_height as f64 / cropped.height as f64;
+    let new_w = ((cropped.width as f64) * factor).round().max(1.0) as u32;
+    Ok(Some(cropped.resize(new_w, target_height)))
+}
+
+/// Signed distance to a rounded box `[0, w] x [0, h]` with corner radius `r`.
+fn film_rounded_box_sdf(x: f32, y: f32, w: f32, h: f32, r: f32) -> f32 {
+    let cx = w * 0.5;
+    let cy = h * 0.5;
+    let r = r.min(cx).min(cy);
+    let qx = (x - cx).abs() - (cx - r);
+    let qy = (y - cy).abs() - (cy - r);
+    let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt();
+    let inside = qx.max(qy).min(0.0);
+    outside + inside - r
+}
+
+/// Draws an anti-aliased filled rounded rectangle into `canvas` at `(ox, oy)`.
+fn draw_rounded_rect(
+    canvas: &mut Img,
+    ox: u32,
+    oy: u32,
+    rw: u32,
+    rh: u32,
+    radius: f32,
+    color: [u8; 4],
+) {
+    let w = rw as f32;
+    let h = rh as f32;
+    for ly in 0..rh {
+        let dy = oy + ly;
+        if dy >= canvas.height {
+            break;
+        }
+        for lx in 0..rw {
+            let dx = ox + lx;
+            if dx >= canvas.width {
+                break;
+            }
+            let sdf = film_rounded_box_sdf(lx as f32 + 0.5, ly as f32 + 0.5, w, h, radius);
+            if sdf > 0.5 {
+                continue;
+            }
+            let cov = (0.5 - sdf).clamp(0.0, 1.0);
+            if cov >= 0.999 && color[3] == 255 {
+                canvas.set_pixel(dx, dy, color);
+            } else {
+                let sa = (color[3] as f32 / 255.0) * cov;
+                let dst = canvas.pixel(dx, dy);
+                let out = [
+                    ((color[0] as f32) * sa + (dst[0] as f32) * (1.0 - sa)).round().clamp(0.0, 255.0) as u8,
+                    ((color[1] as f32) * sa + (dst[1] as f32) * (1.0 - sa)).round().clamp(0.0, 255.0) as u8,
+                    ((color[2] as f32) * sa + (dst[2] as f32) * (1.0 - sa)).round().clamp(0.0, 255.0) as u8,
+                    255,
+                ];
+                canvas.set_pixel(dx, dy, out);
+            }
+        }
+    }
+}
+
+/// `film_frame` — wraps the photo in an authentic 135 35mm film negative strip
+/// with top/bottom rounded sprocket holes and warm amber rebate edge markings.
+pub fn film_frame(context: &mut PipelineContext, resources: &Resources) -> Result<(), String> {
+    let film_color = context.get_color("film_color", [18, 18, 17, 255])?;
+    let hole_color = context.get_color("hole_color", [244, 243, 238, 255])?;
+    let text_color = context.get_color("text_color", [232, 168, 72, 245])?;
+    let top_left = context.get_str("top_left").unwrap_or_default();
+    let top_right = context.get_str("top_right").unwrap_or_default();
+    let bottom_left = context.get_str("bottom_left").unwrap_or_default();
+    let bottom_right = context.get_str("bottom_right").unwrap_or_default();
+    let strip_ratio = context.get_float("strip_ratio", 0.125).clamp(0.06, 0.25);
+    let side_ratio = context.get_float("side_padding_ratio", 0.028).clamp(0.01, 0.12);
+
+    let buffer = context.get_buffer()?;
+    let mut result: Buffer = Vec::with_capacity(buffer.len());
+
+    for image in buffer {
+        let fw = image.width;
+        let fh = image.height;
+        let base_dim = fh.min(fw) as f64;
+        let strip_h = (base_dim * strip_ratio).round().max(32.0) as u32;
+        let side_w = (base_dim * side_ratio).round().max(8.0) as u32;
+
+        let canvas_w = fw + side_w * 2;
+        let canvas_h = fh + strip_h * 2;
+        let mut canvas = Img::new(canvas_w, canvas_h, film_color);
+
+        // Paste the photo cleanly in the center of the film strip.
+        canvas.paste(&image, side_w as i64, strip_h as i64);
+
+        // Subtle inner rebate hairline around the photo window.
+        let rebate = [36, 36, 34, 255];
+        let line_t = (base_dim * 0.002).round().max(1.0) as u32;
+        for t in 0..line_t {
+            let ty = strip_h.saturating_sub(1 + t);
+            let by = (strip_h + fh + t).min(canvas_h - 1);
+            for x in side_w.saturating_sub(line_t)..(side_w + fw + line_t).min(canvas_w) {
+                canvas.set_pixel(x, ty, rebate);
+                canvas.set_pixel(x, by, rebate);
+            }
+        }
+
+        // Draw evenly spaced 135 sprocket holes on top and bottom strips.
+        let hole_h = ((strip_h as f64) * 0.44).round().max(10.0) as u32;
+        let hole_w = ((hole_h as f64) * 0.72).round().max(8.0) as u32;
+        let pitch = ((hole_w as f64) * 2.05).round().max((hole_w + 6) as f64) as u32;
+        let hole_r = (hole_w as f32) * 0.22;
+
+        let top_hole_y = ((strip_h as f64) * 0.16).round() as u32;
+        let bot_hole_y = canvas_h
+            .saturating_sub(top_hole_y)
+            .saturating_sub(hole_h);
+
+        let count = (canvas_w / pitch).max(1);
+        let total_span = (count - 1) * pitch + hole_w;
+        let start_x = canvas_w.saturating_sub(total_span) / 2;
+
+        for i in 0..count {
+            let hx = start_x + i * pitch;
+            draw_rounded_rect(&mut canvas, hx, top_hole_y, hole_w, hole_h, hole_r, hole_color);
+            draw_rounded_rect(&mut canvas, hx, bot_hole_y, hole_w, hole_h, hole_r, hole_color);
+        }
+
+        // Render film-edge rebate typography in the narrow band between sprockets and photo.
+        let text_h = ((strip_h as f64) * 0.19).round().max(8.0) as u32;
+        let top_text_y = (top_hole_y + hole_h) + (strip_h.saturating_sub(top_hole_y + hole_h).saturating_sub(text_h)) / 2;
+        let bot_band_top = strip_h + fh;
+        let bot_text_y = bot_band_top + (bot_hole_y.saturating_sub(bot_band_top).saturating_sub(text_h)) / 2;
+        let inset_x = side_w + (fw as f64 * 0.015).round() as u32;
+
+        if let Some(img) = render_fitted_text(
+            &top_left,
+            Some("AlibabaPuHuiTi-2-85-Bold.otf"),
+            text_h,
+            text_color,
+            resources,
+        )? {
+            canvas.paste_masked(&img, inset_x as i64, top_text_y as i64);
+        }
+        if let Some(img) = render_fitted_text(
+            &top_right,
+            Some("AlibabaPuHuiTi-2-85-Bold.otf"),
+            text_h,
+            text_color,
+            resources,
+        )? {
+            let rx = canvas_w.saturating_sub(inset_x).saturating_sub(img.width);
+            canvas.paste_masked(&img, rx as i64, top_text_y as i64);
+        }
+        if let Some(img) = render_fitted_text(
+            &bottom_left,
+            Some("AlibabaPuHuiTi-2-85-Bold.otf"),
+            text_h,
+            text_color,
+            resources,
+        )? {
+            canvas.paste_masked(&img, inset_x as i64, bot_text_y as i64);
+        }
+        if let Some(img) = render_fitted_text(
+            &bottom_right,
+            Some("AlibabaPuHuiTi-2-85-Bold.otf"),
+            text_h,
+            text_color,
+            resources,
+        )? {
+            let rx = canvas_w.saturating_sub(inset_x).saturating_sub(img.width);
+            canvas.paste_masked(&img, rx as i64, bot_text_y as i64);
+        }
+
+        result.push(Arc::new(canvas));
+    }
+
+    context.update_buffer(result);
+    Ok(())
+}
+
+/// `glass_card` — overlays a modern frosted-glass / liquid-glass floating EXIF
+/// card at the bottom of a full-bleed photo (local Gaussian blur + translucent
+/// tint + deterministic micro-grain + luminous specular border + crisp EXIF).
+pub fn glass_card(context: &mut PipelineContext, resources: &Resources) -> Result<(), String> {
+    let title = context.get_str("title").unwrap_or_default();
+    let subtitle = context.get_str("subtitle").unwrap_or_default();
+    let right_top = context.get_str("right_top").unwrap_or_default();
+    let right_bottom = context.get_str("right_bottom").unwrap_or_default();
+    let blur_radius = context.get_float("blur_radius", 34.0).clamp(4.0, 120.0) as f32;
+    let tint = context.get_color("tint_color", [18, 20, 26, 118])?;
+    let border_col = context.get_color("border_color", [255, 255, 255, 96])?;
+    let text_col = context.get_color("text_color", [255, 255, 255, 248])?;
+    let muted_col = context.get_color("muted_color", [228, 232, 240, 198])?;
+    let margin_vh = context.get_float("margin_vh", 3.6).clamp(1.0, 12.0);
+    let card_h_vh = context.get_float("card_height_vh", 10.5).clamp(6.0, 22.0);
+    let corner_vh = context.get_float("corner_radius_vh", 2.2).clamp(0.4, 8.0);
+
+    let buffer = context.get_buffer()?;
+    let mut result: Buffer = Vec::with_capacity(buffer.len());
+
+    for image in buffer {
+        let mut out = (*image).clone();
+        let fw = out.width;
+        let fh = out.height;
+        let base_dim = fh.min(fw) as f64;
+
+        let margin = (base_dim * margin_vh / 100.0).round().max(12.0) as u32;
+        let card_h = (base_dim * card_h_vh / 100.0).round().max(48.0) as u32;
+        let card_w = fw.saturating_sub(margin * 2).max(120);
+        let card_x = (fw.saturating_sub(card_w)) / 2;
+        let card_y = fh.saturating_sub(margin).saturating_sub(card_h);
+        let corner_r = ((base_dim * corner_vh / 100.0) as f32).min(card_h as f32 * 0.48);
+
+        // 1. Sample ONLY the local region behind the card (+ blur margin) and blur it.
+        let blur_pad = (blur_radius.ceil() as u32 * 2).min(96);
+        let rx0 = card_x.saturating_sub(blur_pad);
+        let ry0 = card_y.saturating_sub(blur_pad);
+        let rx1 = (card_x + card_w + blur_pad).min(fw);
+        let ry1 = (card_y + card_h + blur_pad).min(fh);
+        let region = out.crop(rx0 as i64, ry0 as i64, rx1 as i64, ry1 as i64);
+        let blurred_region = region.gaussian_blur(blur_radius);
+        let local_x = card_x - rx0;
+        let local_y = card_y - ry0;
+        let mut glass = blurred_region.crop(
+            local_x as i64,
+            local_y as i64,
+            (local_x + card_w) as i64,
+            (local_y + card_h) as i64,
+        );
+
+        // 2. Apply translucent frosted tint, deterministic micro-grain, rounded mask, and luminous rim.
+        let tint_a = tint[3] as f32 / 255.0;
+        let border_a = border_col[3] as f32 / 255.0;
+        let rim_w = (base_dim * 0.0022).clamp(1.2, 3.0) as f32;
+        let gw = card_w as f32;
+        let gh = card_h as f32;
+
+        glass
+            .data
+            .par_chunks_exact_mut((card_w as usize) * 4)
+            .enumerate()
+            .for_each(|(y, row)| {
+                let py = y as f32 + 0.5;
+                for (x, px) in row.chunks_exact_mut(4).enumerate() {
+                    let sdf = film_rounded_box_sdf(x as f32 + 0.5, py, gw, gh, corner_r);
+                    if sdf > 0.5 {
+                        px[3] = 0;
+                        continue;
+                    }
+                    let cov = (0.5 - sdf).clamp(0.0, 1.0);
+                    // Deterministic subtle frosted grain (±3 luma).
+                    let hash = ((x as u32).wrapping_mul(374761393)
+                        ^ (y as u32).wrapping_mul(668265263))
+                        .wrapping_mul(1274126177);
+                    let grain = ((hash >> 24) as i32 % 7) - 3;
+
+                    let mut r = (px[0] as f32) * (1.0 - tint_a) + (tint[0] as f32) * tint_a + grain as f32;
+                    let mut g = (px[1] as f32) * (1.0 - tint_a) + (tint[1] as f32) * tint_a + grain as f32;
+                    let mut b = (px[2] as f32) * (1.0 - tint_a) + (tint[2] as f32) * tint_a + grain as f32;
+
+                    // Luminous specular top/outer rim highlight.
+                    if sdf > -rim_w {
+                        let rim_factor = if py < gh * 0.5 { border_a } else { border_a * 0.55 };
+                        r = r * (1.0 - rim_factor) + (border_col[0] as f32) * rim_factor;
+                        g = g * (1.0 - rim_factor) + (border_col[1] as f32) * rim_factor;
+                        b = b * (1.0 - rim_factor) + (border_col[2] as f32) * rim_factor;
+                    }
+
+                    px[0] = r.round().clamp(0.0, 255.0) as u8;
+                    px[1] = g.round().clamp(0.0, 255.0) as u8;
+                    px[2] = b.round().clamp(0.0, 255.0) as u8;
+                    px[3] = (cov * 255.0).round().clamp(0.0, 255.0) as u8;
+                }
+            });
+
+        // 3. Soft elevation shadow underneath the glass pill.
+        let shadow_r = (base_dim * 0.014).round().clamp(6.0, 32.0) as usize;
+        let spad = shadow_r * 2;
+        let sw = card_w as usize + spad * 2;
+        let sh = card_h as usize + spad * 2;
+        let mut alpha_plane = vec![0u8; sw * sh];
+        for y in 0..card_h as usize {
+            let src_row = &glass.data[y * (card_w as usize) * 4..(y + 1) * (card_w as usize) * 4];
+            let dst_row = &mut alpha_plane[(y + spad) * sw + spad..(y + spad) * sw + spad + card_w as usize];
+            for (d, s) in dst_row.iter_mut().zip(src_row.chunks_exact(4)) {
+                *d = s[3];
+            }
+        }
+        let blurred_alpha = blur_alpha_plane(&alpha_plane, sw as u32, sh as u32, shadow_r as f32);
+        let mut shadow_img = Img::new(sw as u32, sh as u32, [0, 0, 0, 0]);
+        shadow_img
+            .data
+            .par_chunks_exact_mut(4)
+            .zip(blurred_alpha.par_iter())
+            .for_each(|(px, &a)| {
+                px[3] = ((a as u32 * 85) / 255) as u8;
+            });
+        out.paste_masked(
+            &shadow_img,
+            card_x as i64 - spad as i64,
+            card_y as i64 - spad as i64 + (shadow_r as i64 / 3),
+        );
+
+        // 4. Composite frosted glass card onto photo.
+        out.paste_masked(&glass, card_x as i64, card_y as i64);
+
+        // 5. Render crisp two-column typography inside the glass card.
+        let pad_x = ((card_h as f64) * 0.36).round().max(14.0) as u32;
+        let top_h = ((card_h as f64) * 0.25).round().max(11.0) as u32;
+        let bot_h = ((card_h as f64) * 0.19).round().max(9.0) as u32;
+        let line_gap = ((card_h as f64) * 0.14).round().max(4.0) as u32;
+        let block_h = top_h + line_gap + bot_h;
+        let top_y = card_y + (card_h.saturating_sub(block_h)) / 2;
+        let bot_y = top_y + top_h + line_gap;
+
+        if let Some(img) = render_fitted_text(
+            &title,
+            Some("AlibabaPuHuiTi-2-85-Bold.otf"),
+            top_h,
+            text_col,
+            resources,
+        )? {
+            out.paste_masked(&img, (card_x + pad_x) as i64, top_y as i64);
+        }
+        if let Some(img) = render_fitted_text(
+            &subtitle,
+            Some("AlibabaPuHuiTi-2-45-Light.otf"),
+            bot_h,
+            muted_col,
+            resources,
+        )? {
+            out.paste_masked(&img, (card_x + pad_x) as i64, bot_y as i64);
+        }
+        if let Some(img) = render_fitted_text(
+            &right_top,
+            Some("AlibabaPuHuiTi-2-85-Bold.otf"),
+            top_h,
+            text_col,
+            resources,
+        )? {
+            let rx = (card_x + card_w).saturating_sub(pad_x).saturating_sub(img.width);
+            out.paste_masked(&img, rx as i64, top_y as i64);
+        }
+        if let Some(img) = render_fitted_text(
+            &right_bottom,
+            Some("AlibabaPuHuiTi-2-45-Light.otf"),
+            bot_h,
+            muted_col,
+            resources,
+        )? {
+            let rx = (card_x + card_w).saturating_sub(pad_x).saturating_sub(img.width);
+            out.paste_masked(&img, rx as i64, bot_y as i64);
+        }
+
+        result.push(Arc::new(out));
     }
 
     context.update_buffer(result);

@@ -1,0 +1,33 @@
+[
+  {
+    "processor_name": "margin",
+    "color": "#0C0C0C",
+    "top_margin": "{{ vh(11.5) }}",
+    "bottom_margin": "{{ vh(3.0) }}",
+    "left_margin": "0",
+    "right_margin": "0"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "{{ (exif.CameraModelName or exif.Model|default('CINEMA')) | replace('_', ' ') | upper }}   ·   {{exif.FocalLengthIn35mmFormat|default(exif.FocalLength|default('-'))|replace(' ', '')}}  f/{{exif.AperatureValue or exif.FNumber|default('-')}}  {{exif.ShutterSpeed or exif.ExposureTime or exif.ShutterSpeedValue|default('-')}}s  ISO{{exif.ISO|default('0')}}",
+    "font_path": "AlibabaPuHuiTi-2-45-Light.otf",
+    "height": "{{ [vh(2.2), 14] | max }}",
+    "trim": true,
+    "color": "#E6E4DE"
+  },
+  {
+    "processor_name": "concat",
+    "select": [1, 2],
+    "direction": "vertical",
+    "alignment": "center",
+    "background_color": "#0C0C0C"
+  },
+  {
+    "processor_name": "margin",
+    "color": "#0C0C0C",
+    "top_margin": "0",
+    "bottom_margin": "{{ vh(6.5) }}",
+    "left_margin": "0",
+    "right_margin": "0"
+  }
+]

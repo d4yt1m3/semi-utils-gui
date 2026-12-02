@@ -310,8 +310,19 @@ fn renders_v31_templates_and_aspect_ratio_overrides() {
     assert_eq!(palette.colors.len(), 5);
     assert!(palette.adaptive_bg.starts_with('#'));
 
-    // 2. Render all 4 new v3.1 templates
-    for name in ["色卡画廊", "美术馆卡纸", "拍立得", "小红书3比4画幅"] {
+    // 2. Render all 10 new v3.1 templates
+    for name in [
+        "色卡画廊",
+        "美术馆卡纸",
+        "拍立得",
+        "小红书3比4画幅",
+        "暗黑徕卡极简",
+        "135胶片底片",
+        "磨砂玻璃浮卡",
+        "哈苏中画幅1比1",
+        "电影宽银幕",
+        "暗房黑边留白",
+    ] {
         let (out_path, w, h) = engine
             .render_preview(&photo, Some(name), None, None, 1024, 88)
             .unwrap_or_else(|err| panic!("render_preview({name}) failed: {err}"));
@@ -379,6 +390,12 @@ fn generate_v31_template_previews() {
         ("美术馆卡纸", "museum_mat.jpeg"),
         ("拍立得", "polaroid.jpeg"),
         ("小红书3比4画幅", "xhs_3_4.jpeg"),
+        ("暗黑徕卡极简", "dark_leica.jpeg"),
+        ("135胶片底片", "film_135.jpeg"),
+        ("磨砂玻璃浮卡", "glass_card.jpeg"),
+        ("哈苏中画幅1比1", "hasselblad_1_1.jpeg"),
+        ("电影宽银幕", "cinema_letterbox.jpeg"),
+        ("暗房黑边留白", "darkroom_black.jpeg"),
     ];
     for (name, file) in pairs {
         let (rendered, w, h) = engine

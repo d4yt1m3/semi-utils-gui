@@ -1,0 +1,17 @@
+[
+  {
+    "processor_name": "glass_card",
+    "title": "{{ (exif.CameraModelName or exif.Model|default('PHOTOGRAPHY')) | replace('_', ' ') }}",
+    "subtitle": "{{ exif.LensModel | default(filename) }}",
+    "right_top": "{{exif.FocalLengthIn35mmFormat|default(exif.FocalLength|default('-'))|replace(' ', '')}}  f/{{exif.AperatureValue or exif.FNumber|default('-')}}  {{exif.ShutterSpeed or exif.ExposureTime or exif.ShutterSpeedValue|default('-')}}s  ISO{{exif.ISO|default('0')}}",
+    "right_bottom": "{{(exif.DateTimeOriginal or exif.CreateDate or exif.DigitalCreationDate or exif.DateCreated|default(''))[:16]}}",
+    "blur_radius": 36,
+    "tint_color": [18, 20, 26, 118],
+    "border_color": [255, 255, 255, 96],
+    "text_color": [255, 255, 255, 248],
+    "muted_color": [228, 232, 240, 198],
+    "margin_vh": 3.6,
+    "card_height_vh": 10.5,
+    "corner_radius_vh": 2.2
+  }
+]
