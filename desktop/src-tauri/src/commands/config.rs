@@ -22,6 +22,8 @@ pub const DEFAULT_SUBSAMPLING: i64 = 2;
 pub const DEFAULT_SUPPORTED_FILE_SUFFIXES: &str = ".jpeg,.jpg,.png,.heic";
 /// Default template name.
 pub const DEFAULT_TEMPLATE_NAME: &str = "标准水印";
+/// Default state of the GPU acceleration.
+pub const DEFAULT_USE_GPU: bool = false;
 
 /// The `[DEFAULT]` section of `config.ini`.
 const SECTION_DEFAULT: &str = "DEFAULT";
@@ -39,6 +41,8 @@ pub struct AppConfig {
     pub subsampling: i64,
     pub supported_file_suffixes: String,
     pub template_name: String,
+    /// `true` when the GPU acceleration is switched on.
+    pub use_gpu: bool,
 }
 
 impl Default for AppConfig {
@@ -51,6 +55,7 @@ impl Default for AppConfig {
             subsampling: DEFAULT_SUBSAMPLING,
             supported_file_suffixes: DEFAULT_SUPPORTED_FILE_SUFFIXES.to_string(),
             template_name: DEFAULT_TEMPLATE_NAME.to_string(),
+            use_gpu: DEFAULT_USE_GPU,
         }
     }
 }
@@ -74,6 +79,9 @@ pub struct SaveConfigPayload {
     /// Chroma subsampling (`0` = 4:4:4, `1` = 4:2:2, `2` = 4:2:0).
     #[serde(default)]
     pub subsampling: Option<u8>,
+    /// `true` when the GPU acceleration should be used.
+    #[serde(default)]
+    pub use_gpu: Option<bool>,
 }
 
 fn default_quality() -> i64 {
@@ -166,6 +174,8 @@ pub struct AppConfigResponse {
     pub template: String,
     pub templates: Vec<String>,
     pub app_version: String,
+    /// `true` when the GPU acceleration is switched on.
+    pub use_gpu: bool,
 }
 
 /// Reads the configuration from `config.ini`.
@@ -211,6 +221,9 @@ pub fn read_config(config_path: &Path) -> Result<AppConfig, String> {
             .get(SECTION_RENDER, "template_name")
             .unwrap_or(&defaults.template_name)
             .to_string(),
+        use_gpu: ini
+            .get_bool(SECTION_DEFAULT, "use_gpu")
+            .unwrap_or(defaults.use_gpu),
     })
 }
 
@@ -246,6 +259,7 @@ pub fn write_config(config_path: &Path, config: &AppConfig) -> Result<(), String
         &config.supported_file_suffixes,
     );
     ini.set(SECTION_RENDER, "template_name", &config.template_name);
+    ini.set(SECTION_DEFAULT, "use_gpu", format_bool(config.use_gpu));
 
     if let Some(parent) = config_path.parent() {
         fs::create_dir_all(parent)
@@ -414,5 +428,34 @@ mod tests {
 
         let payload: SaveConfigPayload = serde_json::from_str(r#"{"input_folder":"/a"}"#).unwrap();
         assert!(payload.subsampling.is_none());
+    }
+
+    #[test]
+    fn the_gpu_switch_is_stored_in_the_config_ini() {
+        let dir = temp_dir("gpu");
+        let path = dir.join("config.ini");
+
+        let mut config = AppConfig::default();
+        assert!(!config.use_gpu);
+        config.use_gpu = true;
+        write_config(&path, &config).unwrap();
+
+        let content = fs::read_to_string(&path).unwrap();
+        assert!(content.contains("use_gpu = True"), "{content}");
+
+        let reread = read_config(&path).unwrap();
+        assert!(reread.use_gpu);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_save_payload_accepts_the_gpu_switch() {
+        let payload: SaveConfigPayload =
+            serde_json::from_str(r#"{"input_folder":"/a","use_gpu":true}"#).unwrap();
+        assert_eq!(payload.use_gpu, Some(true));
+
+        let payload: SaveConfigPayload = serde_json::from_str(r#"{"input_folder":"/a"}"#).unwrap();
+        assert!(payload.use_gpu.is_none());
     }
 }

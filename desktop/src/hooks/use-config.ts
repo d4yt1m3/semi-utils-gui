@@ -19,6 +19,8 @@ export interface ConfigDraft {
   subsampling: number;
   template_name: string;
   template: string;
+  /** `true` when the GPU acceleration is switched on. */
+  use_gpu: boolean;
 }
 
 const EMPTY_DRAFT: ConfigDraft = {
@@ -29,6 +31,7 @@ const EMPTY_DRAFT: ConfigDraft = {
   subsampling: 2,
   template_name: "",
   template: "",
+  use_gpu: false,
 };
 
 /** Auto-save debounce, in milliseconds. */
@@ -62,6 +65,7 @@ function toDraft(config: AppConfigResponse): ConfigDraft {
     subsampling: config.subsampling,
     template_name: config.template_name,
     template: config.template,
+    use_gpu: config.use_gpu,
   };
 }
 
@@ -144,6 +148,7 @@ export function useConfig() {
           subsampling: draft.subsampling,
           template_name: draft.template_name,
           template: draft.template,
+          use_gpu: draft.use_gpu,
         });
         if (versionRef.current === version) {
           dirtyRef.current = false;

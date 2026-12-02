@@ -17,6 +17,7 @@
 //! | [`filters`]         | `processor/filters.py`          |
 //! | [`generators`]      | `processor/generators.py`       |
 //! | [`mergers`]         | `processor/mergers.py`          |
+//! | [`gpu`]             | the optional GPU acceleration   |
 //! | [`io`]              | `core.util` (thumbnails, HEIC)  |
 
 pub mod color;
@@ -24,6 +25,7 @@ pub mod exif;
 pub mod filters;
 pub mod fonts;
 pub mod generators;
+pub mod gpu;
 pub mod image;
 pub mod io;
 pub mod mergers;

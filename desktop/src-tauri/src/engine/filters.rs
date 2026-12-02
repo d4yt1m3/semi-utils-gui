@@ -629,6 +629,23 @@ pub fn shadow(context: &mut PipelineContext) -> Result<(), String> {
         );
         drop(alpha_plane);
 
+        // The GPU applies the falloff and composites the foreground image in
+        // a single dispatch (the CPU engine does the very same thing).
+        if crate::engine::gpu::is_gpu_enabled() {
+            if let Some(composited) = crate::engine::gpu::shadow_composite(
+                &image,
+                &blurred_alpha,
+                full_w as u32,
+                full_h as u32,
+                padding as u32,
+                shadow_color,
+            ) {
+                result.push(Arc::new(composited));
+                continue;
+            }
+            log::info!("GPU 无法处理该阴影, 回退到 CPU 引擎");
+        }
+
         // Materialize shadow RGBA buffer in one parallel pass using the 256-entry LUT
         let mut blurred = Img::new(full_w as u32, full_h as u32, [0, 0, 0, 0]);
         let sc = shadow_color;

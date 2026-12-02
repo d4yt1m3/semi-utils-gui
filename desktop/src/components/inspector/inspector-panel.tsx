@@ -9,7 +9,7 @@ import { PromptDialog } from "@/components/dialogs";
 import { TemplateSourceDialog } from "@/components/template-source-dialog";
 import { Button } from "@/components/ui/button";
 import type { ExifSummary } from "@/lib/exif";
-import type { PhotoEntry, StyleOverrides } from "@/lib/types";
+import type { GpuInfo, PhotoEntry, StyleOverrides } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export type InspectorTab = "style" | "export" | "info";
@@ -33,10 +33,13 @@ export interface InspectorPanelProps {
   quality: number;
   subsampling: number;
   overrideExisted: boolean;
+  useGpu: boolean;
+  gpuInfo: GpuInfo | null;
   onOutputFolderChange: (folder: string) => void;
   onQualityChange: (quality: number) => void;
   onSubsamplingChange: (subsampling: number) => void;
   onOverrideChange: (value: boolean) => void;
+  onUseGpuChange: (value: boolean) => void;
   onPickFolder: () => void;
   onRevealFolder: () => void;
 
@@ -61,10 +64,13 @@ export function InspectorPanel({
   quality,
   subsampling,
   overrideExisted,
+  useGpu,
+  gpuInfo,
   onOutputFolderChange,
   onQualityChange,
   onSubsamplingChange,
   onOverrideChange,
+  onUseGpuChange,
   onPickFolder,
   onRevealFolder,
   activePhoto,
@@ -174,10 +180,13 @@ export function InspectorPanel({
             quality={quality}
             subsampling={subsampling}
             overrideExisted={overrideExisted}
+            useGpu={useGpu}
+            gpuInfo={gpuInfo}
             onOutputFolderChange={onOutputFolderChange}
             onQualityChange={onQualityChange}
             onSubsamplingChange={onSubsamplingChange}
             onOverrideChange={onOverrideChange}
+            onUseGpuChange={onUseGpuChange}
             onPickFolder={onPickFolder}
             onRevealFolder={onRevealFolder}
           />

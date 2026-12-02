@@ -14,11 +14,12 @@ import { useLibrary } from "@/hooks/use-library";
 import { usePhotoPreview } from "@/hooks/use-photo-preview";
 import { useProcess } from "@/hooks/use-process";
 import {
+  getGpuInfo,
   isTauriRuntime,
   pickFolder,
   revealInFileManager,
 } from "@/lib/tauri";
-import type { StyleOverrides } from "@/lib/types";
+import type { GpuInfo, StyleOverrides } from "@/lib/types";
 
 const DEFAULT_OVERRIDES: StyleOverrides = {};
 
@@ -35,6 +36,7 @@ export default function App() {
   const [comparing, setComparing] = React.useState(false);
   const [zoomActual, setZoomActual] = React.useState(false);
   const [dragging, setDragging] = React.useState(false);
+  const [gpuInfo, setGpuInfo] = React.useState<GpuInfo | null>(null);
 
   const activePhoto = library.activePhoto;
 
@@ -44,6 +46,26 @@ export default function App() {
     templateContent: draft.template,
     styleOverrides: overrides,
   });
+
+  /* ---------------------------------------------------------------- */
+  /* Hardware                                                           */
+  /* ---------------------------------------------------------------- */
+
+  React.useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let cancelled = false;
+    void getGpuInfo()
+      .then((info) => {
+        if (!cancelled) setGpuInfo(info);
+      })
+      .catch(() => {
+        // Outside the desktop runtime there simply is no GPU.
+        if (!cancelled) setGpuInfo(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   /* ---------------------------------------------------------------- */
   /* Native drag & drop                                                */
@@ -341,6 +363,8 @@ export default function App() {
           quality={draft.quality}
           subsampling={draft.subsampling}
           overrideExisted={draft.override_existed}
+          useGpu={draft.use_gpu}
+          gpuInfo={gpuInfo}
           onOutputFolderChange={(folder) =>
             configApi.patch({ output_folder: folder })
           }
@@ -351,6 +375,7 @@ export default function App() {
           onOverrideChange={(value) =>
             configApi.patch({ override_existed: value })
           }
+          onUseGpuChange={(value) => configApi.patch({ use_gpu: value })}
           onPickFolder={() => void handlePickOutputFolder()}
           onRevealFolder={() => void handleRevealOutput()}
           activePhoto={activePhoto}

@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use semi_utils_desktop_lib::engine::gpu;
 use semi_utils_desktop_lib::engine::{
     render_template, BatchParams, Engine, EventSink, Resources, DEFAULT_RENDER_PREVIEW_MAX_SIZE,
 };
@@ -295,4 +296,127 @@ fn converts_a_photo_into_a_jpeg() {
     let converted = engine.convert_to_jpeg(&photo, 1600, 88).expect("converted");
     assert!(converted.exists());
     assert!(std::fs::metadata(&converted).unwrap().len() > 0);
+}
+
+/// The mean absolute difference of two images (out of 255 per channel).
+fn mean_pixel_difference(
+    left: &semi_utils_desktop_lib::engine::image::Img,
+    right: &semi_utils_desktop_lib::engine::image::Img,
+) -> f64 {
+    assert_eq!(
+        (left.width, left.height),
+        (right.width, right.height),
+        "the two images have different dimensions"
+    );
+    let mut total = 0f64;
+    for (a, b) in left.data.iter().zip(right.data.iter()) {
+        total += f64::from(i16::from(*a) - i16::from(*b)).abs();
+    }
+    total / left.data.len().max(1) as f64
+}
+
+/// Renders every built-in template with the CPU engine and with the GPU
+/// backend and compares the results.
+///
+/// The GPU backend produces the very same pixels as the CPU engine, therefore
+/// the mean pixel difference has to stay below 2/255.
+#[test]
+fn benchmark_cpu_vs_gpu() {
+    let resources = resources();
+    let photo = test_photo();
+
+    // Warm the GPU context up once (the adapter is created on demand).
+    let info = gpu::get_gpu_info();
+    println!(
+        "GPU: {} | {} | 最大缓冲 {} MB | 可用: {}",
+        info.adapter_name, info.backend, info.max_buffer_mb, info.available
+    );
+    assert!(info.available, "本机没有可用的 GPU 适配器，无法进行对比测试");
+
+    let mut rows: Vec<(&str, u32, u32, f64, f64, f64)> = Vec::new();
+
+    for name in TEMPLATES {
+        let content = std::fs::read_to_string(resources.templates_dir.join(format!("{name}.json")))
+            .unwrap_or_else(|err| panic!("cannot read the template {name}: {err}"));
+
+        // --- the CPU engine (v4) ---
+        gpu::set_gpu_enabled(false);
+        let started = std::time::Instant::now();
+        let cpu = render_template(&resources, &content, &photo)
+            .unwrap_or_else(|err| panic!("the template {name} failed on the CPU: {err}"));
+        let cpu_ms = started.elapsed().as_secs_f64() * 1000.0;
+
+        // --- the GPU backend ---
+        gpu::reset_stats();
+        gpu::set_gpu_enabled(true);
+        let started = std::time::Instant::now();
+        let accelerated = render_template(&resources, &content, &photo)
+            .unwrap_or_else(|err| panic!("the template {name} failed on the GPU: {err}"));
+        let gpu_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let (operations, fallbacks) = gpu::stats();
+
+        assert_eq!(
+            (cpu.width, cpu.height),
+            (accelerated.width, accelerated.height),
+            "the template {name} produced different dimensions"
+        );
+
+        let difference = mean_pixel_difference(&cpu, &accelerated);
+        assert!(
+            difference < 2.0,
+            "the template {name} differs by {difference:.4} (the limit is 2.0 / 255)"
+        );
+
+        println!(
+            "{name}: {}x{} | CPU {cpu_ms:.1} ms | GPU {gpu_ms:.1} ms | 差异 {difference:.4} | GPU 操作 {operations} | 回退 {fallbacks}",
+            cpu.width, cpu.height
+        );
+
+        rows.push((
+            name,
+            cpu.width,
+            cpu.height,
+            cpu_ms,
+            gpu_ms,
+            difference,
+        ));
+    }
+
+    gpu::set_gpu_enabled(false);
+
+    // --- the report ---
+    println!();
+    println!(
+        "{:<24} {:>13} {:>12} {:>12} {:>10}",
+        "模板", "尺寸", "CPU v4", "GPU", "像素差"
+    );
+    println!("{}", "-".repeat(76));
+    let mut cpu_total = 0f64;
+    let mut gpu_total = 0f64;
+    for (name, width, height, cpu_ms, gpu_ms, difference) in &rows {
+        println!(
+            "{name:<24} {:>13} {:>9.1} ms {:>9.1} ms {:>10.4}",
+            format!("{width}x{height}"),
+            cpu_ms,
+            gpu_ms,
+            difference
+        );
+        cpu_total += cpu_ms;
+        gpu_total += gpu_ms;
+    }
+    println!("{}", "-".repeat(76));
+    println!(
+        "{:<24} {:>13} {:>9.1} ms {:>9.1} ms",
+        "合计", "", cpu_total, gpu_total
+    );
+    println!(
+        "GPU 加速比: {:.2}x",
+        if gpu_total > 0.0 {
+            cpu_total / gpu_total
+        } else {
+            0.0
+        }
+    );
+
+    assert!(cpu_total > 0.0);
 }

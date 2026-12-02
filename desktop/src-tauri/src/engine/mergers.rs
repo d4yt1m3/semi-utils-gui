@@ -4,10 +4,17 @@ use std::sync::Arc;
 
 use serde_json::Value as Json;
 
+use crate::engine::color::Rgba;
 use crate::engine::filters::{get_alignment, Alignment};
 use crate::engine::generators::Direction;
 use crate::engine::image::Img;
 use crate::engine::pipeline::PipelineContext;
+
+/// The smallest image (in pixels) that is rendered on the GPU.
+///
+/// Smaller images are faster on the CPU — the transfer to the GPU and back
+/// would dominate the runtime.
+pub const MIN_GPU_PIXELS: u64 = 2_000_000;
 
 /// A layer passed into the fused `alignment + crop` merger.
 #[derive(Clone)]
@@ -21,6 +28,24 @@ pub enum AlignedLayer {
         virtual_width: u32,
         virtual_height: u32,
     },
+}
+
+/// The plan of the fused `alignment + crop` step.
+///
+/// The plan is shared by the CPU engine and the GPU backend, therefore both
+/// produce exactly the same picture.
+#[derive(Clone)]
+pub struct AlignmentPlan {
+    /// The width of the canvas.
+    pub out_w: u32,
+    /// The height of the canvas.
+    pub out_h: u32,
+    /// The colour of the canvas (only used when a layer does not cover it).
+    pub background: Rgba,
+    /// The layers (sorted by their weight).
+    pub layers: Vec<AlignedLayer>,
+    /// The position of every layer inside the canvas.
+    pub positions: Vec<(i64, i64)>,
 }
 
 impl AlignedLayer {
@@ -45,6 +70,10 @@ impl AlignedLayer {
 /// virtual scaled background layers directly into the crop viewport using
 /// `fast_image_resize::ResizeOptions::crop`, completely eliminating the
 /// 814 MB intermediate resize & alignment buffers.
+///
+/// When the GPU acceleration is switched on the very same plan is executed
+/// by the compute shaders of [`crate::engine::gpu`]; the GPU produces the
+/// same pixels as the CPU engine.
 pub fn alignment_fused_with_crop(
     layers: Vec<AlignedLayer>,
     align_ctx: &PipelineContext,
@@ -54,6 +83,33 @@ pub fn alignment_fused_with_crop(
         return Ok(Img::new(0, 0, [0, 0, 0, 0]));
     }
 
+    let plan = build_alignment_plan(layers, align_ctx, crop_ctx)?;
+
+    if plan.out_w == 0 || plan.out_h == 0 {
+        return Ok(Img::new(plan.out_w, plan.out_h, [0, 0, 0, 0]));
+    }
+
+    // The GPU path (the CPU engine is used when the GPU cannot do the job).
+    // Small images are faster on the CPU — the transfer to the GPU and back
+    // would dominate the runtime.
+    let pixels = u64::from(plan.out_w) * u64::from(plan.out_h);
+    if crate::engine::gpu::is_gpu_enabled() && pixels >= MIN_GPU_PIXELS {
+        if let Some(image) = crate::engine::gpu::fused_alignment_crop(&plan) {
+            return Ok(image);
+        }
+        crate::engine::gpu::count_fallback();
+        log::info!("GPU 无法处理该图层组合, 回退到 CPU 引擎");
+    }
+
+    Ok(render_alignment_plan(&plan))
+}
+
+/// Computes the layout of the fused `alignment + crop` step.
+fn build_alignment_plan(
+    layers: Vec<AlignedLayer>,
+    align_ctx: &PipelineContext,
+    crop_ctx: &PipelineContext,
+) -> Result<AlignmentPlan, String> {
     let horizontal = get_alignment(align_ctx, "horizontal_alignment", Alignment::Center);
     let vertical = get_alignment(align_ctx, "vertical_alignment", Alignment::Center);
     let background = align_ctx.get_color("background", [255, 255, 255, 0])?;
@@ -82,12 +138,8 @@ pub fn alignment_fused_with_crop(
 
     let out_w = crop_w.max(0) as u32;
     let out_h = crop_h.max(0) as u32;
-    if out_w == 0 || out_h == 0 {
-        return Ok(Img::new(out_w, out_h, [0, 0, 0, 0]));
-    }
 
-    // Sort layers by weight (preserving original offsets order? Matches alignment():
-    // in alignment(), offsets are indexed AFTER sorting!).
+    // Sort layers by weight (the offsets are indexed AFTER the sorting!).
     let mut sorted = layers;
     if !weights.is_empty() {
         let mut pairs: Vec<(f64, AlignedLayer)> = sorted
@@ -99,8 +151,8 @@ pub fn alignment_fused_with_crop(
         sorted = pairs.into_iter().map(|(_, layer)| layer).collect();
     }
 
-    let mut canvas: Option<Img> = None;
-
+    // The position of every layer inside the crop viewport.
+    let mut positions = Vec::with_capacity(sorted.len());
     for (index, layer) in sorted.iter().enumerate() {
         let (offset_x, offset_y) = offsets.get(index).copied().unwrap_or((0, 0));
         let lw = layer.width() as i64;
@@ -111,9 +163,29 @@ pub fn alignment_fused_with_crop(
         x = x.clamp(-lw, max_width);
         y = y.clamp(-lh, max_height);
 
-        // Shift into crop viewport coordinates.
-        let rel_x = x - crop_left;
-        let rel_y = y - crop_top;
+        positions.push((x - crop_left, y - crop_top));
+    }
+
+    Ok(AlignmentPlan {
+        out_w,
+        out_h,
+        background,
+        layers: sorted,
+        positions,
+    })
+}
+
+/// Renders the plan with the pure CPU engine.
+fn render_alignment_plan(plan: &AlignmentPlan) -> Img {
+    let out_w = plan.out_w;
+    let out_h = plan.out_h;
+    let crop_w = out_w as i64;
+    let crop_h = out_h as i64;
+
+    let mut canvas: Option<Img> = None;
+
+    for (index, layer) in plan.layers.iter().enumerate() {
+        let (rel_x, rel_y) = plan.positions[index];
 
         match layer {
             AlignedLayer::VirtualScaled {
@@ -149,7 +221,7 @@ pub fn alignment_fused_with_crop(
                         let src_w = (vis_w as f64) / *scale;
                         let src_h = (vis_h as f64) / *scale;
                         let sub = src.resize_crop_bilinear(src_l, src_t, src_w, src_h, vis_w, vis_h);
-                        let target = canvas.get_or_insert_with(|| Img::new(out_w, out_h, background));
+                        let target = canvas.get_or_insert_with(|| Img::new(out_w, out_h, plan.background));
                         if sub.is_opaque() {
                             target.paste(&sub, ix0, iy0);
                         } else {
@@ -168,7 +240,7 @@ pub fn alignment_fused_with_crop(
                 {
                     canvas = Some((**img).clone());
                 } else {
-                    let target = canvas.get_or_insert_with(|| Img::new(out_w, out_h, background));
+                    let target = canvas.get_or_insert_with(|| Img::new(out_w, out_h, plan.background));
                     if img.is_opaque() {
                         target.paste(img, rel_x, rel_y);
                     } else {
@@ -179,7 +251,7 @@ pub fn alignment_fused_with_crop(
         }
     }
 
-    Ok(canvas.unwrap_or_else(|| Img::new(out_w, out_h, background)))
+    canvas.unwrap_or_else(|| Img::new(out_w, out_h, plan.background))
 }
 
 /// `alignment` — places all images on a common canvas.

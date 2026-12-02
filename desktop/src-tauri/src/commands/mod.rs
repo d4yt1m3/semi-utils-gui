@@ -17,6 +17,7 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::engine::gpu::GpuInfo;
 use crate::engine::{BatchParams, Engine, EventSink, DEFAULT_RENDER_PREVIEW_MAX_SIZE};
 use config::{AppConfigResponse, RenderPreviewPayload, SaveConfigPayload, StartProcessPayload};
 use files::{FileTreeNode, FileTreesResponse, PhotoEntry};
@@ -51,7 +52,17 @@ pub fn get_config(app: AppHandle) -> Result<AppConfigResponse, String> {
         template,
         templates,
         app_version: env!("CARGO_PKG_VERSION").to_string(),
+        use_gpu: config.use_gpu,
     })
+}
+
+/// Returns the information about the GPU of the machine.
+///
+/// The command never fails: when no GPU is available the response simply
+/// reports `available: false` and the application keeps using the CPU.
+#[tauri::command]
+pub fn get_gpu_info() -> GpuInfo {
+    crate::engine::gpu::get_gpu_info()
 }
 
 /// Saves the configuration and the selected template.
@@ -70,6 +81,12 @@ pub fn save_config(
 
     if let Some(subsampling) = payload.subsampling {
         config.subsampling = subsampling as i64;
+    }
+
+    // The GPU switch is applied immediately (and persisted).
+    if let Some(use_gpu) = payload.use_gpu {
+        config.use_gpu = use_gpu;
+        crate::engine::gpu::set_gpu_enabled(use_gpu);
     }
 
     if !payload.template_name.trim().is_empty() {

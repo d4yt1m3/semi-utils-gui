@@ -18,6 +18,8 @@ export interface AppConfigResponse {
   template: string;
   templates: string[];
   app_version: string;
+  /** `true` when the GPU acceleration is switched on. */
+  use_gpu: boolean;
 }
 
 /** Payload accepted by `save_config`. */
@@ -30,6 +32,20 @@ export interface SaveConfigPayload {
   subsampling?: number;
   template_name: string;
   template: string;
+  /** Optional — enables or disables the GPU acceleration. */
+  use_gpu?: boolean;
+}
+
+/** The description of the GPU the application runs on. */
+export interface GpuInfo {
+  /** `true` when a usable adapter was found. */
+  available: boolean;
+  /** The name of the adapter (`Apple M2 Pro`, `NVIDIA RTX 4090`, …). */
+  adapter_name: string;
+  /** The graphics API of the adapter (`Metal`, `Vulkan`, `Dx12`, …). */
+  backend: string;
+  /** The size of the biggest buffer the adapter accepts (in megabytes). */
+  max_buffer_mb: number;
 }
 
 /** A single photo returned by `expand_import_paths`. */

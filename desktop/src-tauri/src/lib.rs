@@ -30,6 +30,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
             commands::save_config,
+            commands::get_gpu_info,
             commands::list_templates,
             commands::get_template,
             commands::create_template,
@@ -51,6 +52,16 @@ pub fn run() {
                 Ok(paths) => {
                     log::info!("数据目录: {}", paths.data_dir.display());
                     log::info!("资源目录: {}", paths.resource_dir.display());
+
+                    // The GPU acceleration is restored from `config.ini`.
+                    match commands::config::read_config(&paths.config_path) {
+                        Ok(config) => {
+                            engine::gpu::set_gpu_enabled(config.use_gpu);
+                        }
+                        Err(err) => {
+                            log::warn!("无法读取配置文件, 使用默认的 GPU 设置: {err}");
+                        }
+                    }
 
                     let resources = Resources::new(
                         &paths.data_dir,

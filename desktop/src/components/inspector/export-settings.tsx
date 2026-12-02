@@ -1,9 +1,11 @@
-import { FolderOpen, FolderSearch } from "lucide-react";
+import { Cpu, FolderOpen, FolderSearch, Zap } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import type { GpuInfo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export interface ExportSettingsProps {
@@ -11,10 +13,13 @@ export interface ExportSettingsProps {
   quality: number;
   subsampling: number;
   overrideExisted: boolean;
+  useGpu: boolean;
+  gpuInfo: GpuInfo | null;
   onOutputFolderChange: (folder: string) => void;
   onQualityChange: (quality: number) => void;
   onSubsamplingChange: (subsampling: number) => void;
   onOverrideChange: (value: boolean) => void;
+  onUseGpuChange: (value: boolean) => void;
   onPickFolder: () => void;
   onRevealFolder: () => void;
 }
@@ -36,10 +41,13 @@ export function ExportSettings({
   quality,
   subsampling,
   overrideExisted,
+  useGpu,
+  gpuInfo,
   onOutputFolderChange,
   onQualityChange,
   onSubsamplingChange,
   onOverrideChange,
+  onUseGpuChange,
   onPickFolder,
   onRevealFolder,
 }: ExportSettingsProps) {
@@ -164,6 +172,58 @@ export function ExportSettings({
             aria-label="覆盖已存在文件"
             className="mt-0.5 shrink-0"
           />
+        </div>
+      </section>
+
+      {/* Performance & hardware acceleration */}
+      <section className="space-y-2.5 border-t border-studio-hairline pt-4">
+        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          性能与硬件加速
+        </h3>
+
+        <div className="rounded-lg border border-studio-hairline bg-studio-raised/60 px-3 py-2.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-0.5">
+              <Label className="text-xs font-medium leading-none">
+                GPU 硬件加速
+              </Label>
+              <p className="text-[10px] leading-relaxed text-muted-foreground">
+                开启后由显卡 (Metal / DX12 / Vulkan) 负责大图的缩放与合成，
+                关闭时自动使用 CPU 引擎。
+              </p>
+            </div>
+            <Switch
+              checked={useGpu && Boolean(gpuInfo?.available)}
+              onCheckedChange={onUseGpuChange}
+              disabled={!gpuInfo?.available}
+              aria-label="GPU 硬件加速"
+              className="mt-0.5 shrink-0"
+            />
+          </div>
+
+          <div className="mt-2.5 flex items-center gap-2 border-t border-studio-hairline pt-2.5">
+            {gpuInfo?.available ? (
+              <>
+                <Badge variant="success" className="gap-1 px-1.5 py-0 text-[10px]">
+                  <Zap className="size-3" />
+                  {gpuInfo.adapter_name} · {gpuInfo.backend}
+                </Badge>
+                <span className="text-[10px] text-muted-foreground">
+                  最大缓冲 {gpuInfo.max_buffer_mb.toLocaleString()} MB
+                </span>
+              </>
+            ) : (
+              <>
+                <Badge variant="muted" className="gap-1 px-1.5 py-0 text-[10px]">
+                  <Cpu className="size-3" />
+                  未检测到可用 GPU
+                </Badge>
+                <span className="text-[10px] text-muted-foreground">
+                  自动使用 CPU 引擎
+                </span>
+              </>
+            )}
+          </div>
         </div>
       </section>
 

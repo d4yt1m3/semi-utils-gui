@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
   AppConfigResponse,
+  GpuInfo,
   PhotoEntry,
   PreviewImageResponse,
   ProcessEvent,
@@ -48,6 +49,9 @@ export const getConfig = () => call<AppConfigResponse>("get_config");
 /** Persists the configuration (and the selected template) to `config.ini`. */
 export const saveConfig = (payload: SaveConfigPayload) =>
   call<void>("save_config", { payload });
+
+/** Reads the description of the GPU the application runs on. */
+export const getGpuInfo = () => call<GpuInfo>("get_gpu_info");
 
 /** Lists the names of every available template. */
 export const listTemplates = () => call<string[]>("list_templates");
