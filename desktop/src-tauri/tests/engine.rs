@@ -161,6 +161,7 @@ fn processes_a_batch_and_skips_existing_files() {
         quality: Some(80),
         subsampling: Some(2),
         style_overrides: None,
+        per_photo_overrides: None,
     };
 
     engine.process_batch(collector.clone(), "batch-test", params);
@@ -196,6 +197,7 @@ fn processes_a_batch_and_skips_existing_files() {
         quality: Some(80),
         subsampling: Some(2),
         style_overrides: None,
+        per_photo_overrides: None,
     };
     engine.process_batch(collector.clone(), "batch-test-2", params);
 
@@ -229,6 +231,7 @@ fn a_cancelled_batch_stops_early() {
         quality: Some(60),
         subsampling: Some(2),
         style_overrides: None,
+        per_photo_overrides: None,
     };
 
     // Cancel the batch before it starts.
@@ -295,4 +298,95 @@ fn converts_a_photo_into_a_jpeg() {
     let converted = engine.convert_to_jpeg(&photo, 1600, 88).expect("converted");
     assert!(converted.exists());
     assert!(std::fs::metadata(&converted).unwrap().len() > 0);
+}
+
+#[test]
+fn renders_v31_templates_and_aspect_ratio_overrides() {
+    let engine = Engine::new(resources());
+    let photo = test_photo();
+
+    // 1. Deterministic 5-color OKLab palette extraction
+    let palette = engine.analyze_palette(&photo).expect("analyze_palette");
+    assert_eq!(palette.colors.len(), 5);
+    assert!(palette.adaptive_bg.starts_with('#'));
+
+    // 2. Render all 4 new v3.1 templates
+    for name in ["色卡画廊", "美术馆卡纸", "拍立得", "小红书3比4画幅"] {
+        let (out_path, w, h) = engine
+            .render_preview(&photo, Some(name), None, None, 1024, 88)
+            .unwrap_or_else(|err| panic!("render_preview({name}) failed: {err}"));
+        assert!(out_path.exists());
+        assert!(w > 0 && h > 0, "{name} produced empty image");
+        if name == "小红书3比4画幅" {
+            let ratio = w as f64 / h as f64;
+            assert!(
+                (ratio - 0.75).abs() < 0.01,
+                "expected 3:4 (0.75), got {w}x{h} ({ratio:.4})"
+            );
+        }
+    }
+
+    // 3. Test locked_palette + 1:1 adaptive canvas_fit + exif_overrides
+    let overrides = serde_json::json!({
+        "aspect_ratio": "1:1",
+        "backdrop_mode": "adaptive",
+        "locked_palette": ["#1E293B", "#334155", "#64748B", "#CBD5E1", "#F8FAFC"],
+        "exif_overrides": {
+            "CameraModelName": "LEICA M11",
+            "LensModel": "Summilux-M 35mm f/1.4 ASPH",
+            "ISO": "64"
+        }
+    });
+    let (square_path, sw, sh) = engine
+        .render_preview(&photo, Some("色卡画廊"), None, Some(&overrides), 1024, 88)
+        .expect("1:1 adaptive preview");
+    assert!(square_path.exists());
+    assert!((sw as i64 - sh as i64).abs() <= 2, "expected 1:1, got {sw}x{sh}");
+}
+
+#[test]
+#[ignore]
+fn generate_v31_template_previews() {
+    let engine = Engine::new(resources());
+    let photo = test_photo();
+    let previews_dir = repo_root().join("desktop").join("public").join("previews");
+    std::fs::create_dir_all(&previews_dir).unwrap();
+
+    // Crop out the clean photo area from `static/standard1.jpeg` (which has a
+    // baked-in sample watermark bar at the bottom) so the gallery thumbnails
+    // match the other 9 built-in previews with zero double-watermark.
+    let raw = semi_utils_desktop_lib::engine::io::load_image(&photo).unwrap();
+    let clean = raw.crop_padded(220, 220, raw.width as i64 - 220, (raw.height as f64 * 0.84) as i64);
+    let clean_path = std::env::temp_dir().join("semi-utils-v31-clean-sample.jpg");
+    let clean_bytes = clean.encode_jpeg(95, 2).unwrap();
+    std::fs::write(&clean_path, &clean_bytes).unwrap();
+
+    let demo_overrides = serde_json::json!({
+        "exif_overrides": {
+            "Make": "NIKON CORPORATION",
+            "CameraModelName": "NIKON Z 7_2",
+            "LensModel": "NIKKOR Z 50mm f/1.8 S",
+            "FocalLengthIn35mmFormat": "50mm",
+            "FNumber": "1.8",
+            "ShutterSpeed": "1/1600",
+            "ISO": "64",
+            "DateTimeOriginal": "2026-01-10 15:56"
+        }
+    });
+
+    let pairs = [
+        ("色卡画廊", "palette_gallery.jpeg"),
+        ("美术馆卡纸", "museum_mat.jpeg"),
+        ("拍立得", "polaroid.jpeg"),
+        ("小红书3比4画幅", "xhs_3_4.jpeg"),
+    ];
+    for (name, file) in pairs {
+        let (rendered, w, h) = engine
+            .render_preview(&clean_path, Some(name), None, Some(&demo_overrides), 960, 88)
+            .unwrap_or_else(|err| panic!("failed {name}: {err}"));
+        let dest = previews_dir.join(file);
+        std::fs::copy(&rendered, &dest).unwrap();
+        println!("Generated {} ({}x{}) -> {}", name, w, h, dest.display());
+    }
+    let _ = std::fs::remove_file(&clean_path);
 }

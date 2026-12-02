@@ -234,6 +234,21 @@ pub async fn get_image_exif(
     serde_json::to_value(exif).map_err(|err| format!("无法序列化 EXIF 数据: {err}"))
 }
 
+/// Extracts the deterministic 5-color OKLab palette of an image.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn analyze_photo_palette(
+    app: AppHandle,
+    engine: State<'_, Arc<Engine>>,
+    path: String,
+) -> Result<crate::engine::palette::PhotoPalette, String> {
+    let resolved = resolve_existing_path(&app, &path)?;
+    let engine = engine.inner().clone();
+
+    tauri::async_runtime::spawn_blocking(move || engine.analyze_palette(&resolved))
+        .await
+        .map_err(|err| format!("提取照片色板失败: {err}"))?
+}
+
 /// Opens the native file picker and returns the selected files.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn pick_files(
@@ -381,6 +396,7 @@ pub async fn start_process(
         quality: Some(payload.quality.clamp(1, 100) as u8),
         subsampling: Some(payload.subsampling.clamp(0, 3) as u8),
         style_overrides: payload.style_overrides.clone(),
+        per_photo_overrides: payload.per_photo_overrides.clone(),
     };
 
     let engine = engine.inner().clone();

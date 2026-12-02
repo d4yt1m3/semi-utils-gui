@@ -27,6 +27,7 @@ pub mod generators;
 pub mod image;
 pub mod io;
 pub mod mergers;
+pub mod palette;
 pub mod pipeline;
 pub mod processors;
 pub mod template;
@@ -115,6 +116,7 @@ pub struct BatchParams {
     pub quality: Option<u8>,
     pub subsampling: Option<u8>,
     pub style_overrides: Option<Json>,
+    pub per_photo_overrides: Option<HashMap<String, Json>>,
 }
 
 /// The result of a single file of a batch.
@@ -149,6 +151,15 @@ impl Engine {
     /// Reads the EXIF data of an image.
     pub fn get_exif(&self, path: &Path) -> HashMap<String, String> {
         exif::read_exif(path).into_iter().collect()
+    }
+
+    /// Extracts the deterministic 5-color OKLab palette of an image.
+    pub fn analyze_palette(&self, path: &Path) -> Result<palette::PhotoPalette, String> {
+        if !path.exists() {
+            return Err(format!("路径不存在: {}", path.display()));
+        }
+        let img = io::load_image(path)?;
+        Ok(palette::extract_palette(&img))
     }
 
     /// Renders a watermarked preview of an image.
@@ -188,13 +199,17 @@ impl Engine {
         let source = io::load_image(path)?;
         let preview = io::thumbnail(&source, max_size);
 
+        // Extract deterministic palette (or use locked group palette from overrides).
+        let photo_palette = resolve_palette(&preview, style_overrides);
+
         // The EXIF data of the preview (the dimensions are the ones of the
         // preview so that `vw()` and `vh()` compute exact values).
         let mut exif = exif::read_exif(path);
+        apply_exif_overrides(&mut exif, style_overrides);
         exif.insert("ImageWidth".to_string(), preview.width.to_string());
         exif.insert("ImageHeight".to_string(), preview.height.to_string());
 
-        let context = build_context(path, &exif);
+        let context = build_context(path, &exif, &photo_palette);
         let content = match template_content {
             Some(content) if !content.trim().is_empty() => content.to_string(),
             _ => self.template_content(template_name.unwrap_or_default())?,
@@ -526,8 +541,36 @@ impl Engine {
             };
         }
 
-        let exif = exif::read_exif(&source);
-        let context = build_context(&source, &exif);
+        let effective_overrides = merge_style_overrides(
+            params.style_overrides.as_ref(),
+            params
+                .per_photo_overrides
+                .as_ref()
+                .and_then(|map| map.get(file)),
+        );
+
+        let mut exif = exif::read_exif(&source);
+        apply_exif_overrides(&mut exif, effective_overrides.as_ref());
+
+        // Only decode for palette extraction when template or overrides need it,
+        // keeping legacy templates at zero extra overhead.
+        let needs_palette = template_content.contains("palette")
+            || effective_overrides
+                .as_ref()
+                .and_then(|o| o.get("locked_palette"))
+                .is_some();
+        let photo_palette = if let Some(locked) = locked_palette_from_overrides(effective_overrides.as_ref()) {
+            locked
+        } else if needs_palette {
+            match io::load_image(&source) {
+                Ok(img) => palette::extract_palette(&img),
+                Err(_) => palette::PhotoPalette::default_neutral(),
+            }
+        } else {
+            palette::PhotoPalette::default_neutral()
+        };
+
+        let context = build_context(&source, &exif, &photo_palette);
 
         let rendered = match template::render(environment, template_content, &context) {
             Ok(rendered) => rendered,
@@ -553,11 +596,11 @@ impl Engine {
             }
         };
 
-        let nodes = if params.style_overrides.is_some() {
+        let nodes = if effective_overrides.is_some() {
             let (width, height) = image_size(&source).unwrap_or((0, 0));
             template::apply_style_overrides(
                 &nodes,
-                params.style_overrides.as_ref(),
+                effective_overrides.as_ref(),
                 Some(width),
                 Some(height),
             )
@@ -640,7 +683,11 @@ fn file_name(path: &str) -> String {
 }
 
 /// Builds the template context of an image.
-fn build_context(path: &Path, exif: &exif::ExifData) -> Json {
+fn build_context(
+    path: &Path,
+    exif: &exif::ExifData,
+    photo_palette: &palette::PhotoPalette,
+) -> Json {
     let absolute = io::absolute(path);
     let exif = Json::Object(
         exif.iter()
@@ -663,7 +710,87 @@ fn build_context(path: &Path, exif: &exif::ExifData) -> Json {
         "file_dir": file_dir,
         "file_path": file_path,
         "files": [file_path],
+        "palette": photo_palette.colors,
+        "palette_bg": photo_palette.adaptive_bg,
+        "palette_fg": photo_palette.suggested_fg,
+        "palette_muted": photo_palette.suggested_muted,
     })
+}
+
+/// Merges global style overrides with per-photo overrides (per-photo wins).
+pub(crate) fn merge_style_overrides(
+    global: Option<&Json>,
+    per_photo: Option<&Json>,
+) -> Option<Json> {
+    match (global, per_photo) {
+        (None, None) => None,
+        (Some(g), None) => Some(g.clone()),
+        (None, Some(p)) => Some(p.clone()),
+        (Some(Json::Object(g)), Some(Json::Object(p))) => {
+            let mut merged = g.clone();
+            for (k, v) in p {
+                if v.is_null() {
+                    continue;
+                }
+                if k == "exif_overrides" {
+                    if let (Some(Json::Object(ge)), Json::Object(pe)) = (merged.get("exif_overrides"), v) {
+                        let mut em = ge.clone();
+                        for (ek, ev) in pe {
+                            if !ev.is_null() {
+                                em.insert(ek.clone(), ev.clone());
+                            }
+                        }
+                        merged.insert(k.clone(), Json::Object(em));
+                        continue;
+                    }
+                }
+                merged.insert(k.clone(), v.clone());
+            }
+            Some(Json::Object(merged))
+        }
+        (_, Some(p)) => Some(p.clone()),
+    }
+}
+
+/// Applies user-supplied `exif_overrides` onto `exif` before template rendering.
+fn apply_exif_overrides(exif: &mut exif::ExifData, overrides: Option<&Json>) {
+    let Some(map) = overrides
+        .and_then(|o| o.get("exif_overrides"))
+        .and_then(|v| v.as_object())
+    else {
+        return;
+    };
+    for (key, value) in map {
+        if let Some(text) = value.as_str() {
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                exif.insert(key.clone(), trimmed.to_string());
+                if key == "Model" && !map.contains_key("CameraModelName") {
+                    exif.insert("CameraModelName".to_string(), trimmed.to_string());
+                } else if key == "CameraModelName" && !map.contains_key("Model") {
+                    exif.insert("Model".to_string(), trimmed.to_string());
+                }
+            }
+        }
+    }
+}
+
+fn locked_palette_from_overrides(overrides: Option<&Json>) -> Option<palette::PhotoPalette> {
+    let items = overrides
+        .and_then(|o| o.get("locked_palette"))
+        .and_then(|v| v.as_array())?;
+    let hexes: Vec<String> = items
+        .iter()
+        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+        .collect();
+    palette::PhotoPalette::from_locked_hex(&hexes)
+}
+
+fn resolve_palette(img: &Img, overrides: Option<&Json>) -> palette::PhotoPalette {
+    if let Some(locked) = locked_palette_from_overrides(overrides) {
+        return locked;
+    }
+    palette::extract_palette(img)
 }
 
 /// Computes the relative output path of a file.
@@ -714,7 +841,14 @@ pub fn render_template(
 ) -> Result<Img, String> {
     let environment = template::build_environment(resources);
     let exif = exif::read_exif(path);
-    let context = build_context(path, &exif);
+    let photo_palette = if template_content.contains("palette") {
+        io::load_image(path)
+            .map(|img| palette::extract_palette(&img))
+            .unwrap_or_else(|_| palette::PhotoPalette::default_neutral())
+    } else {
+        palette::PhotoPalette::default_neutral()
+    };
+    let context = build_context(path, &exif, &photo_palette);
     let rendered = template::render(&environment, template_content, &context)?;
     let nodes: Vec<Json> = serde_json::from_str(&rendered)
         .map_err(|err| format!("模板输出不是合法的 JSON: {err}"))?;

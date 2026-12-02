@@ -16,6 +16,10 @@ export const BUILTIN_TEMPLATE_PREVIEWS: Record<string, string> = {
   "右下角参数": "/previews/normal1.jpeg",
   "文件夹名+右下角参数": "/previews/normal2.jpeg",
   "logo居中": "/previews/center_logo.jpeg",
+  "色卡画廊": "/previews/palette_gallery.jpeg",
+  "美术馆卡纸": "/previews/museum_mat.jpeg",
+  "拍立得": "/previews/polaroid.jpeg",
+  "小红书3比4画幅": "/previews/xhs_3_4.jpeg",
 };
 
 /** Returns the bundled preview of a template, or `null` for custom ones. */

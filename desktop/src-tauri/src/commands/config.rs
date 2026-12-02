@@ -101,6 +101,9 @@ pub struct StartProcessPayload {
     /// Style overrides that are handed over to the renderer.
     #[serde(default)]
     pub style_overrides: Option<serde_json::Value>,
+    /// Optional per-photo style overrides keyed by absolute photo path.
+    #[serde(default)]
+    pub per_photo_overrides: Option<std::collections::HashMap<String, serde_json::Value>>,
 }
 
 fn default_subsampling() -> i64 {

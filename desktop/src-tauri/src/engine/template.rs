@@ -431,6 +431,50 @@ pub fn apply_style_overrides(
         }
     }
 
+    // ---------- 社交画幅无裁切适配 (canvas_fit) ----------
+    if let Some(ratio_str) = overrides.get("aspect_ratio").and_then(|value| value.as_str()) {
+        let ratio_trimmed = ratio_str.trim();
+        let backdrop = overrides
+            .get("backdrop_mode")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty());
+        let padding_vh = overrides
+            .get("canvas_padding_vh")
+            .and_then(|v| v.as_f64());
+
+        let existing_fit = find_processors(&result, "canvas_fit");
+        if ratio_trimmed.is_empty() || ratio_trimmed.eq_ignore_ascii_case("original") {
+            // If user explicitly chose "original" on a canvas_fit template, disable it.
+            for idx in existing_fit {
+                set_field(&mut result[idx], "ratio", Json::String("original".to_string()));
+            }
+        } else if !existing_fit.is_empty() {
+            for idx in existing_fit {
+                set_field(&mut result[idx], "ratio", Json::String(ratio_trimmed.to_string()));
+                if let Some(ref mode) = backdrop {
+                    set_field(&mut result[idx], "backdrop", Json::String(mode.clone()));
+                }
+                if let Some(pad) = padding_vh {
+                    set_field(&mut result[idx], "padding_vh", serde_json::json!(pad));
+                }
+            }
+        } else {
+            let mode = backdrop.unwrap_or_else(|| "solid".to_string());
+            let pad = padding_vh.unwrap_or(5.0);
+            let mut node = json_object(&[
+                ("processor_name", Json::String("canvas_fit".to_string())),
+                ("ratio", Json::String(ratio_trimmed.to_string())),
+                ("backdrop", Json::String(mode)),
+                ("padding_vh", serde_json::json!(pad)),
+            ]);
+            if let Some(bg) = overrides.get("canvas_color").and_then(|v| v.as_str()) {
+                set_field(&mut node, "color", Json::String(bg.to_string()));
+            }
+            result.push(node);
+        }
+    }
+
     result
 }
 

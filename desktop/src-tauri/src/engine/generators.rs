@@ -350,6 +350,162 @@ pub fn image(context: &mut PipelineContext) -> Result<(), String> {
     Ok(())
 }
 
+/// `color_palette` — generates a horizontal 5-swatch color palette bar.
+///
+/// Parameters:
+/// * `colors` — array of color strings (or comma-separated string).
+/// * `width` / `height` — output image dimensions (pixels).
+/// * `swatch_size` — optional swatch height/diameter (defaults to `height`).
+/// * `gap` — spacing between swatches (defaults to `swatch_size / 2`).
+/// * `shape` — `"pill"` (default, rounded square), `"circle"`, or `"bar"` (contiguous).
+/// * `background` — canvas background color (default transparent `[0, 0, 0, 0]`).
+/// * `border_color` — optional subtle outline color around each swatch (default `[0, 0, 0, 32]`).
+pub fn color_palette(context: &mut PipelineContext) -> Result<(), String> {
+    let mut parsed_colors: Vec<Rgba> = Vec::new();
+    match context.get("colors") {
+        Some(Json::Array(items)) => {
+            for item in items {
+                if let Ok(rgba) = parse_color(item) {
+                    parsed_colors.push(rgba);
+                }
+            }
+        }
+        Some(Json::String(raw)) => {
+            let trimmed = raw.trim();
+            if trimmed.starts_with('[') {
+                if let Ok(Json::Array(items)) = serde_json::from_str::<Json>(trimmed) {
+                    for item in items {
+                        if let Ok(rgba) = parse_color(&item) {
+                            parsed_colors.push(rgba);
+                        }
+                    }
+                }
+            } else {
+                for part in trimmed.split(',') {
+                    let s = part.trim();
+                    if !s.is_empty() {
+                        if let Ok(rgba) = crate::engine::color::parse_color_str(s) {
+                            parsed_colors.push(rgba);
+                        }
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+
+    if parsed_colors.is_empty() {
+        for hex in crate::engine::palette::PhotoPalette::default_neutral().colors {
+            if let Ok(rgba) = crate::engine::color::parse_color_str(&hex) {
+                parsed_colors.push(rgba);
+            }
+        }
+    }
+
+    let n = parsed_colors.len().max(1) as u32;
+    let height = context.get_int("height", 80).max(8) as u32;
+    let swatch_h = context.get_int("swatch_size", height as i64).clamp(6, height as i64) as u32;
+    let shape = context
+        .get_str("shape")
+        .unwrap_or_else(|| "pill".to_string())
+        .to_ascii_lowercase();
+    let default_gap = if shape == "bar" { 0 } else { (swatch_h / 2).max(4) };
+    let gap = context.get_int("gap", default_gap as i64).max(0) as u32;
+    let default_w = if shape == "bar" {
+        swatch_h * n * 2
+    } else {
+        swatch_h * n + gap * n.saturating_sub(1)
+    };
+    let width = context.get_int("width", default_w as i64).max(default_w as i64) as u32;
+    let background = context.get_color("background", [0, 0, 0, 0])?;
+    let border_color = context.get_color("border_color", [0, 0, 0, 34])?;
+
+    let mut canvas = Img::new(width, height, background);
+
+    let swatch_w = if shape == "bar" {
+        (width.saturating_sub(gap * n.saturating_sub(1)) / n).max(4)
+    } else {
+        swatch_h
+    };
+    let total_w = swatch_w * n + gap * n.saturating_sub(1);
+    let start_x = width.saturating_sub(total_w) / 2;
+    let start_y = height.saturating_sub(swatch_h) / 2;
+    let radius: f32 = match shape.as_str() {
+        "circle" => (swatch_h as f32) * 0.5,
+        "bar" => 0.0,
+        _ => (swatch_h as f32) * 0.22,
+    };
+    let border_w = (swatch_h as f32 * 0.035).clamp(1.0, 2.5);
+
+    for (idx, rgba) in parsed_colors.iter().enumerate() {
+        let sx = start_x + (idx as u32) * (swatch_w + gap);
+        let sy = start_y;
+        let sw = swatch_w as f32;
+        let sh = swatch_h as f32;
+
+        for ly in 0..swatch_h {
+            for lx in 0..swatch_w {
+                let px = lx as f32 + 0.5;
+                let py = ly as f32 + 0.5;
+                let sdf = rounded_box_sdf(px, py, sw, sh, radius);
+                if sdf > 0.5 {
+                    continue;
+                }
+                let cov = (0.5 - sdf).clamp(0.0, 1.0);
+                // Blend subtle border near outer edge
+                let color = if border_color[3] > 0 && sdf > -border_w {
+                    blend_rgba(*rgba, border_color)
+                } else {
+                    *rgba
+                };
+                let dst_x = sx + lx;
+                let dst_y = sy + ly;
+                if dst_x < width && dst_y < height {
+                    let bg_px = canvas.pixel(dst_x, dst_y);
+                    let src_a = ((color[3] as f32) * cov).round().clamp(0.0, 255.0) as u8;
+                    let out = blend_rgba(bg_px, [color[0], color[1], color[2], src_a]);
+                    canvas.set_pixel(dst_x, dst_y, out);
+                }
+            }
+        }
+    }
+
+    context.update_buffer(vec![Arc::new(canvas)]);
+    Ok(())
+}
+
+/// Signed distance to a rounded box `[0, w] x [0, h]` with corner radius `r`.
+fn rounded_box_sdf(x: f32, y: f32, w: f32, h: f32, r: f32) -> f32 {
+    let cx = w * 0.5;
+    let cy = h * 0.5;
+    let r = r.min(cx).min(cy);
+    let qx = (x - cx).abs() - (cx - r);
+    let qy = (y - cy).abs() - (cy - r);
+    let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt();
+    let inside = qx.max(qy).min(0.0);
+    outside + inside - r
+}
+
+/// Porter-Duff source-over alpha blend of two RGBA pixels.
+fn blend_rgba(dst: Rgba, src: Rgba) -> Rgba {
+    let sa = src[3] as f32 / 255.0;
+    let da = dst[3] as f32 / 255.0;
+    let out_a = sa + da * (1.0 - sa);
+    if out_a <= 1e-6 {
+        return [0, 0, 0, 0];
+    }
+    let blend_ch = |d: u8, s: u8| -> u8 {
+        let v = (s as f32 * sa + d as f32 * da * (1.0 - sa)) / out_a;
+        v.round().clamp(0.0, 255.0) as u8
+    };
+    [
+        blend_ch(dst[0], src[0]),
+        blend_ch(dst[1], src[1]),
+        blend_ch(dst[2], src[2]),
+        (out_a * 255.0).round().clamp(0.0, 255.0) as u8,
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

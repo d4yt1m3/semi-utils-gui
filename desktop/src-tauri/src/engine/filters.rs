@@ -714,6 +714,191 @@ pub(crate) fn parse_offset(value: Option<&str>) -> Result<(i64, i64), String> {
     Ok((x, y))
 }
 
+/// Parses a rational aspect ratio string such as `"3:4"`, `"4:5"`, `"1:1"`, `"16:9"`.
+pub(crate) fn parse_aspect_ratio(raw: &str) -> Option<(u32, u32)> {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    if trimmed.is_empty() || trimmed == "original" || trimmed == "none" {
+        return None;
+    }
+    let (left, right) = trimmed.split_once(':')?;
+    let rw = left.trim().parse::<u32>().ok()?;
+    let rh = right.trim().parse::<u32>().ok()?;
+    if rw == 0 || rh == 0 {
+        return None;
+    }
+    Some((rw, rh))
+}
+
+/// Computes exact target canvas dimensions `(canvas_w, canvas_h)` for a foreground
+/// of size `(fw, fh)` with minimum margin `pad` such that the foreground is NEVER
+/// cropped and `canvas_w / canvas_h ≈ rw / rh`.
+pub(crate) fn compute_canvas_fit_size(
+    fw: u32,
+    fh: u32,
+    pad: u32,
+    rw: u32,
+    rh: u32,
+) -> (u32, u32) {
+    let min_w = fw.saturating_add(pad.saturating_mul(2)).max(1);
+    let min_h = fh.saturating_add(pad.saturating_mul(2)).max(1);
+
+    if (min_w as u64) * (rh as u64) >= (min_h as u64) * (rw as u64) {
+        let canvas_w = min_w;
+        let canvas_h = (((min_w as f64) * (rh as f64)) / (rw as f64))
+            .round()
+            .max(min_h as f64) as u32;
+        (canvas_w, canvas_h)
+    } else {
+        let canvas_h = min_h;
+        let canvas_w = (((min_h as f64) * (rw as f64)) / (rh as f64))
+            .round()
+            .max(min_w as f64) as u32;
+        (canvas_w, canvas_h)
+    }
+}
+
+/// `canvas_fit` — places the full uncropped image onto an exact aspect-ratio canvas
+/// (e.g. `3:4` for Xiaohongshu, `4:5` for Instagram, `1:1` for square gallery).
+///
+/// Backdrop modes:
+/// * `"solid"` (default) — fills with `color` (default `#FFFFFF`).
+/// * `"adaptive"` — uses `color` if provided, else extracts OKLab adaptive paper tint.
+/// * `"blur"` — cover-scales the photo to fill the canvas and applies Gaussian blur.
+pub fn canvas_fit(context: &mut PipelineContext) -> Result<(), String> {
+    let ratio_raw = context.get_str("ratio").unwrap_or_default();
+    let Some((rw, rh)) = parse_aspect_ratio(&ratio_raw) else {
+        return Ok(());
+    };
+
+    let padding_vh = context.get_float("padding_vh", 5.0).clamp(0.0, 35.0);
+    let backdrop = context
+        .get_str("backdrop")
+        .unwrap_or_else(|| "solid".to_string())
+        .to_ascii_lowercase();
+    let anchor = context
+        .get_str("anchor")
+        .unwrap_or_else(|| "center".to_string())
+        .to_ascii_lowercase();
+    let blur_radius = context.get_float("blur_radius", 55.0).max(1.0);
+    let has_explicit_color = context.get("color").is_some();
+    let explicit_color = context.get_color("color", [255, 255, 255, 255])?;
+    let enable_shadow = context.get_bool("enable_shadow", false);
+    let shadow_radius = context.get_int("shadow_radius", 24).max(0) as usize;
+    let corner_radius_vh = context.get_float("corner_radius_vh", 0.0).clamp(0.0, 10.0);
+
+    let buffer = context.get_buffer()?;
+    let mut result: Buffer = Vec::with_capacity(buffer.len());
+
+    for image in buffer {
+        let fw = image.width;
+        let fh = image.height;
+        let pad = ((fw.max(fh) as f64) * padding_vh / 100.0).round() as u32;
+        let (canvas_w, canvas_h) = compute_canvas_fit_size(fw, fh, pad, rw, rh);
+
+        let mut canvas = match backdrop.as_str() {
+            "blur" => {
+                // Cover-scale the foreground to fill `(canvas_w, canvas_h)` then blur.
+                let scale_w = canvas_w as f64 / fw.max(1) as f64;
+                let scale_h = canvas_h as f64 / fh.max(1) as f64;
+                let cover_scale = scale_w.max(scale_h);
+                let scaled_w = ((fw as f64) * cover_scale).ceil().max(canvas_w as f64) as u32;
+                let scaled_h = ((fh as f64) * cover_scale).ceil().max(canvas_h as f64) as u32;
+                let scaled = image.resize_bilinear(scaled_w, scaled_h);
+                let crop_x = ((scaled_w - canvas_w) / 2) as i64;
+                let crop_y = ((scaled_h - canvas_h) / 2) as i64;
+                let cropped = scaled.crop_padded(
+                    crop_x,
+                    crop_y,
+                    crop_x + canvas_w as i64,
+                    crop_y + canvas_h as i64,
+                );
+                let mut blurred = cropped.gaussian_blur(blur_radius as f32);
+                // Slight subtle dim (8% dark scrim) so foreground pops cleanly.
+                let scrim = Img::new(canvas_w, canvas_h, [0, 0, 0, 22]);
+                blurred.paste_masked(&scrim, 0, 0);
+                blurred
+            }
+            "adaptive" => {
+                let bg = if has_explicit_color {
+                    explicit_color
+                } else {
+                    let p = crate::engine::palette::extract_palette(&image);
+                    crate::engine::color::parse_color_str(&p.adaptive_bg)
+                        .unwrap_or([246, 246, 244, 255])
+                };
+                Img::new(canvas_w, canvas_h, bg)
+            }
+            _ => Img::new(canvas_w, canvas_h, explicit_color),
+        };
+
+        let fg: Img = if corner_radius_vh > 0.0 {
+            let mut copy = (*image).clone();
+            let radius = (fh as f32) * (corner_radius_vh as f32) / 100.0;
+            apply_rounded_corners(&mut copy, radius);
+            copy
+        } else {
+            (*image).clone()
+        };
+
+        let paste_x = ((canvas_w.saturating_sub(fw)) / 2) as i64;
+        let paste_y = match anchor.as_str() {
+            "top" => pad.min(canvas_h.saturating_sub(fh)) as i64,
+            "bottom" => canvas_h.saturating_sub(fh).saturating_sub(pad) as i64,
+            _ => ((canvas_h.saturating_sub(fh)) / 2) as i64,
+        };
+
+        if enable_shadow && shadow_radius > 0 {
+            let shadow_pad = shadow_radius * 2;
+            let sw = fw as usize + shadow_pad * 2;
+            let sh = fh as usize + shadow_pad * 2;
+            let mut alpha_plane = vec![0u8; sw * sh];
+            let src_stride = (fw as usize) * 4;
+            alpha_plane[shadow_pad * sw..(shadow_pad + fh as usize) * sw]
+                .par_chunks_exact_mut(sw)
+                .enumerate()
+                .for_each(|(y, dst_row)| {
+                    let src_row = &fg.data[y * src_stride..(y + 1) * src_stride];
+                    for (dst_a, src_px) in dst_row[shadow_pad..shadow_pad + fw as usize]
+                        .iter_mut()
+                        .zip(src_row.chunks_exact(4))
+                    {
+                        *dst_a = src_px[3];
+                    }
+                });
+            let blurred_alpha =
+                blur_alpha_plane(&alpha_plane, sw as u32, sh as u32, shadow_radius as f32);
+            let mut shadow_img = Img::new(sw as u32, sh as u32, [0, 0, 0, 0]);
+            shadow_img
+                .data
+                .par_chunks_exact_mut(4)
+                .zip(blurred_alpha.par_iter())
+                .for_each(|(px, &a)| {
+                    let out_a = ((a as u32 * 95) / 255) as u8;
+                    px[0] = 0;
+                    px[1] = 0;
+                    px[2] = 0;
+                    px[3] = out_a;
+                });
+            canvas.paste_masked(
+                &shadow_img,
+                paste_x - shadow_pad as i64,
+                paste_y - shadow_pad as i64 + (shadow_radius as i64 / 3),
+            );
+        }
+
+        if corner_radius_vh > 0.0 {
+            canvas.paste_masked(&fg, paste_x, paste_y);
+        } else {
+            canvas.paste(&fg, paste_x, paste_y);
+        }
+
+        result.push(Arc::new(canvas));
+    }
+
+    context.update_buffer(result);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

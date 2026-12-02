@@ -1,13 +1,25 @@
 import * as React from "react";
-import { Camera, ChevronDown, ChevronRight, FolderOpen, Image as ImageIcon } from "lucide-react";
+import {
+  Camera,
+  ChevronDown,
+  ChevronRight,
+  FolderOpen,
+  Image as ImageIcon,
+  PencilLine,
+  RotateCcw,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { ExifSummary } from "@/lib/exif";
-import type { PhotoEntry } from "@/lib/types";
+import type { ExifOverrides, PhotoEntry } from "@/lib/types";
 
 export interface PhotoInfoProps {
   photo: PhotoEntry | null;
   exif: ExifSummary;
+  exifOverrides?: ExifOverrides;
+  onExifOverridesChange?: (partial: ExifOverrides) => void;
+  onExifOverridesReset?: () => void;
   onRevealPhoto?: (path: string) => void;
 }
 
@@ -47,8 +59,30 @@ function InfoRow({
   );
 }
 
-export function PhotoInfo({ photo, exif, onRevealPhoto }: PhotoInfoProps) {
+const EXIF_EDIT_FIELDS: {
+  key: keyof ExifOverrides;
+  label: string;
+  placeholder: string;
+}[] = [
+  { key: "CameraModelName", label: "相机型号", placeholder: "如 LEICA Q3 / FUJIFILM X100VI" },
+  { key: "LensModel", label: "镜头", placeholder: "如 Summilux 28mm f/1.7" },
+  { key: "FocalLengthIn35mmFormat", label: "焦距", placeholder: "如 35mm" },
+  { key: "FNumber", label: "光圈 (f/)", placeholder: "如 1.4" },
+  { key: "ShutterSpeed", label: "快门 (s)", placeholder: "如 1/500" },
+  { key: "ISO", label: "ISO", placeholder: "如 400" },
+  { key: "DateTimeOriginal", label: "拍摄日期", placeholder: "如 2026:06:15 18:30" },
+];
+
+export function PhotoInfo({
+  photo,
+  exif,
+  exifOverrides,
+  onExifOverridesChange,
+  onExifOverridesReset,
+  onRevealPhoto,
+}: PhotoInfoProps) {
   const [showRaw, setShowRaw] = React.useState(false);
+  const [showManual, setShowManual] = React.useState(false);
 
   if (!photo) {
     return (
@@ -67,6 +101,11 @@ export function PhotoInfo({ photo, exif, onRevealPhoto }: PhotoInfoProps) {
       exif.shutter ||
       exif.iso ||
       exif.capturedAt,
+  );
+
+  const hasManualOverride = Boolean(
+    exifOverrides &&
+      Object.values(exifOverrides).some((v) => v && v.trim() !== ""),
   );
 
   const rawEntries = Object.entries(exif.raw ?? {})
@@ -126,11 +165,71 @@ export function PhotoInfo({ photo, exif, onRevealPhoto }: PhotoInfoProps) {
             <InfoRow label="拍摄时间" value={exif.capturedAt} mono />
           </div>
         ) : (
-          <div className="rounded-lg border border-dashed border-studio-hairline px-3 py-5 text-center text-xs text-muted-foreground">
-            该照片未检测到常见 EXIF 拍摄信息
+          <div className="rounded-lg border border-dashed border-studio-hairline px-3 py-4 text-center text-xs text-muted-foreground">
+            未检测到 EXIF，可在下方手动补录
           </div>
         )}
       </section>
+
+      {/* Manual EXIF override (great for film scans & stripped photos) */}
+      {onExifOverridesChange ? (
+        <section className="space-y-2 border-t border-studio-hairline pt-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setShowManual((prev) => !prev)}
+              className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+            >
+              <PencilLine className="size-3" />
+              <span>手填 / 覆写 EXIF</span>
+              {hasManualOverride ? (
+                <span className="size-1.5 rounded-full bg-amber-400" />
+              ) : null}
+              {showManual ? (
+                <ChevronDown className="size-3.5" />
+              ) : (
+                <ChevronRight className="size-3.5" />
+              )}
+            </button>
+            {hasManualOverride && onExifOverridesReset ? (
+              <button
+                type="button"
+                onClick={onExifOverridesReset}
+                className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+              >
+                <RotateCcw className="size-3" />
+                清除
+              </button>
+            ) : null}
+          </div>
+
+          {showManual || (!hasExif && hasManualOverride) ? (
+            <div className="space-y-2 rounded-lg border border-studio-hairline bg-background/40 p-2.5">
+              <p className="text-[10px] leading-relaxed text-muted-foreground">
+                仅作用于当前照片的水印预览与导出，适合胶片扫图或缺失 EXIF 的图片。
+              </p>
+              {EXIF_EDIT_FIELDS.map((field) => (
+                <div key={field.key} className="space-y-1">
+                  <label className="text-[10px] font-medium text-muted-foreground">
+                    {field.label}
+                  </label>
+                  <Input
+                    value={exifOverrides?.[field.key] ?? ""}
+                    placeholder={field.placeholder}
+                    onChange={(event) =>
+                      onExifOverridesChange({
+                        ...exifOverrides,
+                        [field.key]: event.target.value,
+                      })
+                    }
+                    className="h-7 text-xs"
+                  />
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {/* Collapsible raw EXIF fields (useful when writing custom Jinja2 templates) */}
       {rawEntries.length > 0 ? (

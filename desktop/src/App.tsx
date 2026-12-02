@@ -3,6 +3,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { toast } from "sonner";
 
 import { InspectorPanel } from "@/components/inspector/inspector-panel";
+import type { EditScope } from "@/components/inspector/style-tweaks";
 import { TopToolbar } from "@/components/layout/top-toolbar";
 import { DropOverlay } from "@/components/stage/drop-overlay";
 import { ExportBanner } from "@/components/stage/export-banner";
@@ -14,13 +15,29 @@ import { useLibrary } from "@/hooks/use-library";
 import { usePhotoPreview } from "@/hooks/use-photo-preview";
 import { useProcess } from "@/hooks/use-process";
 import {
+  analyzePhotoPalette,
   isTauriRuntime,
   pickFolder,
   revealInFileManager,
 } from "@/lib/tauri";
-import type { StyleOverrides } from "@/lib/types";
+import type { ExifOverrides, PhotoPalette, StyleOverrides } from "@/lib/types";
 
 const DEFAULT_OVERRIDES: StyleOverrides = {};
+
+function mergeStyleOverrides(
+  global: StyleOverrides,
+  perPhoto?: StyleOverrides,
+): StyleOverrides {
+  if (!perPhoto) return global;
+  const merged: StyleOverrides = { ...global, ...perPhoto };
+  if (global.exif_overrides || perPhoto.exif_overrides) {
+    merged.exif_overrides = {
+      ...(global.exif_overrides ?? {}),
+      ...(perPhoto.exif_overrides ?? {}),
+    };
+  }
+  return merged;
+}
 
 export default function App() {
   const configApi = useConfig();
@@ -29,20 +46,58 @@ export default function App() {
   const library = useLibrary(config?.supported_file_suffixes);
   const processApi = useProcess();
 
-  const [overrides, setOverrides] = React.useState<StyleOverrides>(
-    DEFAULT_OVERRIDES,
+  const [globalOverrides, setGlobalOverrides] =
+    React.useState<StyleOverrides>(DEFAULT_OVERRIDES);
+  const [perPhotoOverrides, setPerPhotoOverrides] = React.useState<
+    Record<string, StyleOverrides>
+  >({});
+  const [editScope, setEditScope] = React.useState<EditScope>("global");
+  const [activePalette, setActivePalette] = React.useState<PhotoPalette | null>(
+    null,
   );
   const [comparing, setComparing] = React.useState(false);
   const [zoomActual, setZoomActual] = React.useState(false);
   const [dragging, setDragging] = React.useState(false);
 
   const activePhoto = library.activePhoto;
+  const activePhotoOverride = activePhoto
+    ? perPhotoOverrides[activePhoto.path]
+    : undefined;
+
+  const effectiveOverrides = React.useMemo(
+    () => mergeStyleOverrides(globalOverrides, activePhotoOverride),
+    [globalOverrides, activePhotoOverride],
+  );
+
+  const overriddenPaths = React.useMemo(
+    () => new Set(Object.keys(perPhotoOverrides)),
+    [perPhotoOverrides],
+  );
+
+  // Extract deterministic 5-color OKLab palette whenever active photo changes.
+  React.useEffect(() => {
+    if (!activePhoto?.path || !isTauriRuntime()) {
+      setActivePalette(null);
+      return;
+    }
+    let cancelled = false;
+    void analyzePhotoPalette(activePhoto.path)
+      .then((result) => {
+        if (!cancelled) setActivePalette(result);
+      })
+      .catch(() => {
+        if (!cancelled) setActivePalette(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePhoto?.path]);
 
   const preview = usePhotoPreview({
     path: activePhoto?.path ?? null,
     templateName: draft.template_name,
     templateContent: draft.template,
-    styleOverrides: overrides,
+    styleOverrides: effectiveOverrides,
   });
 
   /* ---------------------------------------------------------------- */
@@ -188,7 +243,11 @@ export default function App() {
       override_existed: draft.override_existed,
       quality: draft.quality,
       subsampling: draft.subsampling,
-      style_overrides: overrides,
+      style_overrides: globalOverrides,
+      per_photo_overrides:
+        Object.keys(perPhotoOverrides).length > 0
+          ? perPhotoOverrides
+          : undefined,
     });
   }, [
     library.selected,
@@ -198,7 +257,8 @@ export default function App() {
     draft.override_existed,
     draft.quality,
     draft.subsampling,
-    overrides,
+    globalOverrides,
+    perPhotoOverrides,
     processApi,
   ]);
 
@@ -228,13 +288,78 @@ export default function App() {
     }
   }, [draft.output_folder]);
 
-  const handleOverridesChange = React.useCallback((partial: StyleOverrides) => {
-    setOverrides((prev) => ({ ...prev, ...partial }));
-  }, []);
+  const handleOverridesChange = React.useCallback(
+    (partial: StyleOverrides) => {
+      if (editScope === "photo" && activePhoto) {
+        const path = activePhoto.path;
+        setPerPhotoOverrides((prev) => ({
+          ...prev,
+          [path]: { ...(prev[path] ?? {}), ...partial },
+        }));
+      } else {
+        setGlobalOverrides((prev) => ({ ...prev, ...partial }));
+      }
+    },
+    [editScope, activePhoto],
+  );
 
   const handleOverridesReset = React.useCallback(() => {
-    setOverrides(DEFAULT_OVERRIDES);
-  }, []);
+    if (editScope === "photo" && activePhoto) {
+      const path = activePhoto.path;
+      setPerPhotoOverrides((prev) => {
+        const next = { ...prev };
+        delete next[path];
+        return next;
+      });
+    } else {
+      setGlobalOverrides(DEFAULT_OVERRIDES);
+    }
+  }, [editScope, activePhoto]);
+
+  const handleToggleLockPalette = React.useCallback(() => {
+    setGlobalOverrides((prev) => {
+      if (prev.locked_palette && prev.locked_palette.length > 0) {
+        const { locked_palette: _, ...rest } = prev;
+        toast.info("已解除整组锁色，恢复按单图自动取色");
+        return rest;
+      }
+      if (!activePalette?.colors?.length) return prev;
+      toast.success("已锁定当前照片五色色卡给整组使用");
+      return { ...prev, locked_palette: activePalette.colors };
+    });
+  }, [activePalette]);
+
+  const handleExifOverridesChange = React.useCallback(
+    (partial: ExifOverrides) => {
+      if (!activePhoto) return;
+      const path = activePhoto.path;
+      setPerPhotoOverrides((prev) => ({
+        ...prev,
+        [path]: {
+          ...(prev[path] ?? {}),
+          exif_overrides: partial,
+        },
+      }));
+    },
+    [activePhoto],
+  );
+
+  const handleExifOverridesReset = React.useCallback(() => {
+    if (!activePhoto) return;
+    const path = activePhoto.path;
+    setPerPhotoOverrides((prev) => {
+      const current = prev[path];
+      if (!current) return prev;
+      const { exif_overrides: _, ...rest } = current;
+      const next = { ...prev };
+      if (Object.keys(rest).length === 0) {
+        delete next[path];
+      } else {
+        next[path] = rest;
+      }
+      return next;
+    });
+  }, [activePhoto]);
 
   const handleActivate = React.useCallback(
     (path: string, index: number) => {
@@ -305,6 +430,7 @@ export default function App() {
             activePath={activePhoto?.path ?? null}
             selected={library.selected}
             exported={library.exported}
+            overridden={overriddenPaths}
             query={library.query}
             onQueryChange={library.setQuery}
             onActivate={(photo, index) => handleActivate(photo.path, index)}
@@ -324,9 +450,15 @@ export default function App() {
           onDeleteTemplate={async (name) => {
             await configApi.removeTemplate(name);
           }}
-          overrides={overrides}
+          overrides={effectiveOverrides}
+          editScope={editScope}
+          hasPhotoOverride={Boolean(activePhotoOverride)}
+          onEditScopeChange={setEditScope}
           onOverridesChange={handleOverridesChange}
           onOverridesReset={handleOverridesReset}
+          activePalette={activePalette}
+          lockedPalette={globalOverrides.locked_palette}
+          onToggleLockPalette={handleToggleLockPalette}
           templateContent={draft.template}
           onApplyTemplateContent={configApi.applyTemplateContent}
           onNewTemplate={async (name) => {
@@ -355,6 +487,9 @@ export default function App() {
           onRevealFolder={() => void handleRevealOutput()}
           activePhoto={activePhoto}
           exif={preview.exif}
+          exifOverrides={activePhotoOverride?.exif_overrides}
+          onExifOverridesChange={handleExifOverridesChange}
+          onExifOverridesReset={handleExifOverridesReset}
           onRevealPhoto={(path) => void revealInFileManager(path)}
         />
       </div>

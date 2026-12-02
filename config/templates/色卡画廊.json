@@ -1,0 +1,61 @@
+[
+  {
+    "processor_name": "margin",
+    "color": "{{ palette_bg | default('#F6F6F4') }}",
+    "top_margin": "{{ vh(4.5) }}",
+    "left_margin": "{{ vh(4.5) }}",
+    "right_margin": "{{ vh(4.5) }}",
+    "bottom_margin": "{{ vh(2.5) }}"
+  },
+  {
+    "processor_name": "color_palette",
+    "colors": "{{ palette | join(',') }}",
+    "width": "{{ vw(100) + vh(9) }}",
+    "height": "{{ vh(3.6) }}",
+    "swatch_size": "{{ vh(2.4) }}",
+    "gap": "{{ vh(1.6) }}",
+    "shape": "pill",
+    "background": "{{ palette_bg | default('#F6F6F4') }}"
+  },
+  {
+    "processor_name": "concat",
+    "select": [1, 2],
+    "direction": "vertical",
+    "alignment": "center",
+    "background_color": "{{ palette_bg | default('#F6F6F4') }}"
+  },
+  {
+    "left_top": {
+      "text_segments": [
+        {
+          "text": "{{ exif.CameraModelName|default(exif.Model|default('PHOTOGRAPHY')) | replace('_', ' ') }}",
+          "color": "{{ palette_fg | default('#1A1A1A') }}",
+          "font_path": "AlibabaPuHuiTi-2-85-Bold.otf",
+          "is_bold": true
+        }
+      ],
+      "processor_name": "multi_rich_text"
+    },
+    "left_bottom": {
+      "processor_name": "rich_text",
+      "text": "{{ exif.LensModel | default(filename) }}",
+      "color": "{{ palette_muted | default('#666666') }}"
+    },
+    "right_top": {
+      "processor_name": "rich_text",
+      "text": "{{exif.FocalLengthIn35mmFormat|default(exif.FocalLength|default('-'))|replace(' ', '')}}  f/{{exif.AperatureValue or exif.FNumber|default('-')}}  {{exif.ShutterSpeed or exif.ExposureTime or exif.ShutterSpeedValue|default('-')}}s  ISO{{exif.ISO|default('0')}}",
+      "font_path": "AlibabaPuHuiTi-2-85-Bold.otf",
+      "color": "{{ palette_fg | default('#1A1A1A') }}"
+    },
+    "right_bottom": {
+      "processor_name": "rich_text",
+      "text": "{{(exif.DateTimeOriginal or exif.CreateDate or exif.DigitalCreationDate or exif.DateCreated|default(''))[:16]}}",
+      "color": "{{ palette_muted | default('#666666') }}"
+    },
+    "right_logo": "{{auto_logo()|replace('\\', '/')}}",
+    "delimiter_color": "#D4D4D0",
+    "right_alignment": "left",
+    "color": "{{ palette_bg | default('#F6F6F4') }}",
+    "processor_name": "watermark"
+  }
+]

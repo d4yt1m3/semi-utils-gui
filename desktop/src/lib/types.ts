@@ -41,6 +41,28 @@ export interface PhotoEntry {
   mtime: number;
 }
 
+/** Deterministic 5-color OKLab palette extracted from a photo. */
+export interface PhotoPalette {
+  colors: string[];
+  adaptive_bg: string;
+  suggested_fg: string;
+  suggested_muted: string;
+}
+
+/** Manual EXIF overrides (ideal for film scans or stripped photos). */
+export interface ExifOverrides {
+  CameraModelName?: string;
+  LensModel?: string;
+  FocalLengthIn35mmFormat?: string;
+  FNumber?: string;
+  ShutterSpeed?: string;
+  ISO?: string;
+  DateTimeOriginal?: string;
+}
+
+export type AspectRatioPreset = "original" | "3:4" | "4:5" | "1:1" | "16:9";
+export type BackdropMode = "solid" | "adaptive" | "blur";
+
 /**
  * Visual tweaks that can be applied on top of a template.
  *
@@ -58,6 +80,14 @@ export interface StyleOverrides {
   enable_blur_bg?: boolean;
   /** Replaces the default EXIF caption with a custom text. */
   custom_text?: string;
+  /** Non-cropping target canvas aspect ratio (e.g. "3:4", "4:5", "1:1"). */
+  aspect_ratio?: AspectRatioPreset;
+  /** Canvas backdrop mode when `aspect_ratio` is active. */
+  backdrop_mode?: BackdropMode;
+  /** Locked 5-color hex palette shared across a batch (整组锁色). */
+  locked_palette?: string[];
+  /** Manual EXIF field overrides applied before template rendering. */
+  exif_overrides?: ExifOverrides;
 }
 
 /** Result of `preview_image`, `get_thumbnail` and `render_watermark_preview`. */
@@ -86,6 +116,7 @@ export interface StartProcessPayload {
   quality: number;
   subsampling: number;
   style_overrides?: StyleOverrides;
+  per_photo_overrides?: Record<string, StyleOverrides>;
 }
 
 export type ProcessEventType = "start" | "progress" | "complete" | "error";

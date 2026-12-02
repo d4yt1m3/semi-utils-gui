@@ -4,6 +4,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AppConfigResponse,
   PhotoEntry,
+  PhotoPalette,
   PreviewImageResponse,
   ProcessEvent,
   RenderPreviewPayload,
@@ -95,6 +96,10 @@ export const renderWatermarkPreview = (payload: RenderPreviewPayload) =>
 /** Returns the EXIF data of an image. */
 export const getImageExif = (path: string) =>
   call<Record<string, string>>("get_image_exif", { path });
+
+/** Extracts the deterministic 5-color OKLab palette of an image. */
+export const analyzePhotoPalette = (path: string) =>
+  call<PhotoPalette>("analyze_photo_palette", { path });
 
 /** Returns a small thumbnail of an image for the filmstrip. */
 export const getThumbnail = (path: string) =>

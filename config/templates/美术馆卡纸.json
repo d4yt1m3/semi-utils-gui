@@ -1,0 +1,69 @@
+[
+  {
+    "processor_name": "margin",
+    "color": "#DCDAD4",
+    "top_margin": "{{ [vh(0.22), 2] | max }}",
+    "bottom_margin": "{{ [vh(0.22), 2] | max }}",
+    "left_margin": "{{ [vh(0.22), 2] | max }}",
+    "right_margin": "{{ [vh(0.22), 2] | max }}"
+  },
+  {
+    "processor_name": "margin",
+    "color": "#FFFFFF",
+    "top_margin": "{{ vh(1.6) }}",
+    "bottom_margin": "{{ vh(1.6) }}",
+    "left_margin": "{{ vh(1.6) }}",
+    "right_margin": "{{ vh(1.6) }}"
+  },
+  {
+    "processor_name": "margin",
+    "color": "#E6E4DE",
+    "top_margin": "{{ [vh(0.18), 2] | max }}",
+    "bottom_margin": "{{ [vh(0.18), 2] | max }}",
+    "left_margin": "{{ [vh(0.18), 2] | max }}",
+    "right_margin": "{{ [vh(0.18), 2] | max }}"
+  },
+  {
+    "processor_name": "margin",
+    "color": "#F7F6F2",
+    "top_margin": "{{ vh(6.5) }}",
+    "left_margin": "{{ vh(6.5) }}",
+    "right_margin": "{{ vh(6.5) }}",
+    "bottom_margin": "{{ vh(3.0) }}"
+  },
+  {
+    "left_top": {
+      "text_segments": [
+        {
+          "text": "{{ exif.CameraModelName|default(exif.Model|default('EXHIBITION PRINT')) | replace('_', ' ') }}",
+          "color": "#1E1E1C",
+          "font_path": "AlibabaPuHuiTi-2-85-Bold.otf",
+          "is_bold": true
+        }
+      ],
+      "processor_name": "multi_rich_text"
+    },
+    "left_bottom": {
+      "processor_name": "rich_text",
+      "text": "{{ exif.LensModel | default(filename) }}",
+      "color": "#75736E"
+    },
+    "right_top": {
+      "processor_name": "rich_text",
+      "text": "{{exif.FocalLengthIn35mmFormat|default(exif.FocalLength|default('-'))|replace(' ', '')}}  f/{{exif.AperatureValue or exif.FNumber|default('-')}}  {{exif.ShutterSpeed or exif.ExposureTime or exif.ShutterSpeedValue|default('-')}}s  ISO{{exif.ISO|default('0')}}",
+      "font_path": "AlibabaPuHuiTi-2-85-Bold.otf",
+      "color": "#2C2C2A"
+    },
+    "right_bottom": {
+      "processor_name": "rich_text",
+      "text": "{{(exif.DateTimeOriginal or exif.CreateDate or exif.DigitalCreationDate or exif.DateCreated|default(''))[:16]}}",
+      "color": "#75736E"
+    },
+    "center_logo": "{{auto_logo()|replace('\\', '/')}}",
+    "center_height": "{{ vh(2.2) }}",
+    "color": "#F7F6F2",
+    "left_margin": "{{ vh(6.5) }}",
+    "right_margin": "{{ vh(6.5) }}",
+    "processor_name": "watermark"
+  }
+]

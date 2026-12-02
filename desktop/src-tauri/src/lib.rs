@@ -43,6 +43,7 @@ pub fn run() {
             commands::render_watermark_preview,
             commands::get_thumbnail,
             commands::get_image_exif,
+            commands::analyze_photo_palette,
             commands::start_process,
             commands::cancel_process,
         ])

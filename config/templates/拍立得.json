@@ -1,0 +1,58 @@
+[
+  {
+    "processor_name": "margin",
+    "color": "#E4E2DC",
+    "top_margin": "{{ [vh(0.2), 2] | max }}",
+    "bottom_margin": "{{ [vh(0.2), 2] | max }}",
+    "left_margin": "{{ [vh(0.2), 2] | max }}",
+    "right_margin": "{{ [vh(0.2), 2] | max }}"
+  },
+  {
+    "processor_name": "margin",
+    "color": "#FBFBF8",
+    "top_margin": "{{ vh(4.5) }}",
+    "left_margin": "{{ vh(4.5) }}",
+    "right_margin": "{{ vh(4.5) }}",
+    "bottom_margin": "{{ vh(3.0) }}"
+  },
+  {
+    "left_top": {
+      "text_segments": [
+        {
+          "text": "{{ exif.CameraModelName|default(exif.Model|default('INSTANT FILM')) | replace('_', ' ') }}",
+          "color": "#222220",
+          "font_path": "AlibabaPuHuiTi-2-85-Bold.otf",
+          "is_bold": true
+        }
+      ],
+      "processor_name": "multi_rich_text"
+    },
+    "left_bottom": {
+      "processor_name": "rich_text",
+      "text": "{{exif.FocalLengthIn35mmFormat|default(exif.FocalLength|default('-'))|replace(' ', '')}}  f/{{exif.AperatureValue or exif.FNumber|default('-')}}  {{exif.ShutterSpeed or exif.ExposureTime or exif.ShutterSpeedValue|default('-')}}s  ISO{{exif.ISO|default('0')}}",
+      "color": "#787670"
+    },
+    "right_top": {
+      "processor_name": "rich_text",
+      "text": "{{(exif.DateTimeOriginal or exif.CreateDate or exif.DigitalCreationDate or exif.DateCreated|default(''))[:10]}}",
+      "color": "#4A4945"
+    },
+    "right_bottom": {
+      "processor_name": "rich_text",
+      "text": "{{ filename }}",
+      "color": "#9A9890"
+    },
+    "color": "#FBFBF8",
+    "left_margin": "{{ vh(4.5) }}",
+    "right_margin": "{{ vh(4.5) }}",
+    "processor_name": "watermark"
+  },
+  {
+    "processor_name": "margin",
+    "color": "#FBFBF8",
+    "top_margin": "0",
+    "left_margin": "0",
+    "right_margin": "0",
+    "bottom_margin": "{{ vh(6.5) }}"
+  }
+]

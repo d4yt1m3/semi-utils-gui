@@ -3,13 +3,18 @@ import { Code2, FilePlus2, Save } from "lucide-react";
 
 import { ExportSettings } from "@/components/inspector/export-settings";
 import { PhotoInfo } from "@/components/inspector/photo-info";
-import { StyleTweaks } from "@/components/inspector/style-tweaks";
+import { type EditScope, StyleTweaks } from "@/components/inspector/style-tweaks";
 import { TemplateGallery } from "@/components/inspector/template-gallery";
 import { PromptDialog } from "@/components/dialogs";
 import { TemplateSourceDialog } from "@/components/template-source-dialog";
 import { Button } from "@/components/ui/button";
 import type { ExifSummary } from "@/lib/exif";
-import type { PhotoEntry, StyleOverrides } from "@/lib/types";
+import type {
+  ExifOverrides,
+  PhotoEntry,
+  PhotoPalette,
+  StyleOverrides,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export type InspectorTab = "style" | "export" | "info";
@@ -21,8 +26,14 @@ export interface InspectorPanelProps {
   onDeleteTemplate: (name: string) => void;
 
   overrides: StyleOverrides;
+  editScope: EditScope;
+  hasPhotoOverride: boolean;
+  onEditScopeChange: (scope: EditScope) => void;
   onOverridesChange: (partial: StyleOverrides) => void;
   onOverridesReset: () => void;
+  activePalette: PhotoPalette | null;
+  lockedPalette: string[] | undefined;
+  onToggleLockPalette: () => void;
 
   templateContent: string;
   onApplyTemplateContent: (content: string) => void;
@@ -42,6 +53,9 @@ export interface InspectorPanelProps {
 
   activePhoto: PhotoEntry | null;
   exif: ExifSummary;
+  exifOverrides?: ExifOverrides;
+  onExifOverridesChange?: (partial: ExifOverrides) => void;
+  onExifOverridesReset?: () => void;
   onRevealPhoto: (path: string) => void;
 }
 
@@ -51,8 +65,14 @@ export function InspectorPanel({
   onSelectTemplate,
   onDeleteTemplate,
   overrides,
+  editScope,
+  hasPhotoOverride,
+  onEditScopeChange,
   onOverridesChange,
   onOverridesReset,
+  activePalette,
+  lockedPalette,
+  onToggleLockPalette,
   templateContent,
   onApplyTemplateContent,
   onNewTemplate,
@@ -69,6 +89,9 @@ export function InspectorPanel({
   onRevealFolder,
   activePhoto,
   exif,
+  exifOverrides,
+  onExifOverridesChange,
+  onExifOverridesReset,
   onRevealPhoto,
 }: InspectorPanelProps) {
   const [tab, setTab] = React.useState<InspectorTab>("style");
@@ -128,8 +151,15 @@ export function InspectorPanel({
             <section className="border-t border-studio-hairline pt-4">
               <StyleTweaks
                 overrides={overrides}
+                editScope={editScope}
+                hasActivePhoto={Boolean(activePhoto)}
+                hasPhotoOverride={hasPhotoOverride}
+                onEditScopeChange={onEditScopeChange}
                 onChange={onOverridesChange}
                 onReset={onOverridesReset}
+                palette={activePalette}
+                lockedPalette={lockedPalette}
+                onToggleLockPalette={onToggleLockPalette}
               />
             </section>
 
@@ -185,6 +215,9 @@ export function InspectorPanel({
           <PhotoInfo
             photo={activePhoto}
             exif={exif}
+            exifOverrides={exifOverrides}
+            onExifOverridesChange={onExifOverridesChange}
+            onExifOverridesReset={onExifOverridesReset}
             onRevealPhoto={onRevealPhoto}
           />
         )}

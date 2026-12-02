@@ -76,6 +76,7 @@ export interface FilmstripProps {
   activePath: string | null;
   selected: Set<string>;
   exported: Set<string>;
+  overridden?: Set<string>;
   query: string;
   onQueryChange: (query: string) => void;
   onActivate: (photo: PhotoEntry, index: number) => void;
@@ -93,6 +94,7 @@ export function Filmstrip({
   activePath,
   selected,
   exported,
+  overridden,
   query,
   onQueryChange,
   onActivate,
@@ -170,6 +172,7 @@ export function Filmstrip({
                 active={photo.path === activePath}
                 checked={selected.has(photo.path)}
                 exported={exported.has(photo.path)}
+                overridden={overridden?.has(photo.path) ?? false}
                 onActivate={() => onActivate(photo, index)}
                 onToggleSelect={() => onToggleSelect(photo.path)}
                 onReveal={() => onReveal(photo.path)}
@@ -188,6 +191,7 @@ interface FilmstripCardProps {
   active: boolean;
   checked: boolean;
   exported: boolean;
+  overridden: boolean;
   onActivate: () => void;
   onToggleSelect: () => void;
   onReveal: () => void;
@@ -199,6 +203,7 @@ function FilmstripCard({
   active,
   checked,
   exported,
+  overridden,
   onActivate,
   onToggleSelect,
   onReveal,
@@ -250,14 +255,20 @@ function FilmstripCard({
           />
         </div>
 
-        {/* Exported badge */}
-        {exported ? (
-          <div className="absolute top-1 right-1">
+        {/* Exported / Per-photo override badges */}
+        <div className="absolute top-1 right-1 flex items-center gap-1">
+          {overridden ? (
+            <span
+              title="已应用单图独立覆写"
+              className="size-2.5 rounded-full bg-amber-400 ring-1 ring-black/40 shadow"
+            />
+          ) : null}
+          {exported ? (
             <span className="flex size-4 items-center justify-center rounded-full bg-success text-success-foreground shadow">
               <Check className="size-2.5" strokeWidth={3} />
             </span>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
 
         {/* Hover actions */}
         <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-1.5 opacity-0 transition-opacity group-hover:opacity-100">

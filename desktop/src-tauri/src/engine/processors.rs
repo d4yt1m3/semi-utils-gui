@@ -10,8 +10,11 @@ use crate::engine::Resources;
 pub fn category(name: &str) -> &'static str {
     match name {
         "blur" | "resize" | "trim" | "margin" | "margin_with_ratio" | "watermark"
-        | "watermark_with_timestamp" | "rounded_corner" | "shadow" | "crop" => "filter",
-        "solid_color" | "gradient_color" | "rich_text" | "multi_rich_text" | "image" => "generator",
+        | "watermark_with_timestamp" | "rounded_corner" | "shadow" | "crop" | "canvas_fit" => {
+            "filter"
+        }
+        "solid_color" | "gradient_color" | "rich_text" | "multi_rich_text" | "image"
+        | "color_palette" => "generator",
         "alignment" | "concat" => "merger",
         _ => "unknown",
     }
@@ -36,11 +39,13 @@ pub fn run(
         "rounded_corner" => crate::engine::filters::rounded_corner(context),
         "shadow" => crate::engine::filters::shadow(context),
         "crop" => crate::engine::filters::crop(context),
+        "canvas_fit" => crate::engine::filters::canvas_fit(context),
         "solid_color" => crate::engine::generators::solid_color(context),
         "gradient_color" => crate::engine::generators::gradient_color(context),
         "rich_text" => crate::engine::generators::rich_text(context, resources),
         "multi_rich_text" => crate::engine::generators::multi_rich_text(context, resources),
         "image" => crate::engine::generators::image(context),
+        "color_palette" => crate::engine::generators::color_palette(context),
         "alignment" => crate::engine::mergers::alignment(context),
         "concat" => crate::engine::mergers::concat(context),
         _ => Err(format!("未知的处理器: {name}")),

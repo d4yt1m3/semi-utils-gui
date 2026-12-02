@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
 /// Maximum recursion depth used while looking for files.
+#[cfg(test)]
 const MAX_DEPTH: usize = 20;
 
 /// Everything the backend needs to know about the folders it works with.
@@ -152,11 +153,11 @@ pub fn initialize(app: &AppHandle) -> Result<AppPaths, String> {
     Ok(paths)
 }
 
-/// Copies the bundled default templates into the user template folder.
+/// Copies any missing bundled default templates into the user template folder.
 ///
-/// The defaults are only copied when the target folder does not contain a
-/// single `.json` file yet, so that user edits are never overwritten. The
-/// function returns `true` when the templates were copied.
+/// Existing user files are never overwritten, so user edits stay intact while
+/// newly added built-in templates appear automatically after an upgrade.
+/// Returns `true` when at least one template file was copied.
 pub fn ensure_default_templates(
     templates_dir: &Path,
     default_templates_dir: &Path,
@@ -171,22 +172,36 @@ pub fn ensure_default_templates(
         return Ok(false);
     }
 
-    if count_json_files(templates_dir) > 0 {
-        return Ok(false);
-    }
-
-    copy_dir(default_templates_dir, templates_dir).map_err(|e| {
+    copy_missing_dir(default_templates_dir, templates_dir).map_err(|e| {
         format!(
-            "无法复制默认模板 {} -> {}: {e}",
+            "无法同步默认模板 {} -> {}: {e}",
             default_templates_dir.display(),
             templates_dir.display()
         )
-    })?;
+    })
+}
 
-    Ok(true)
+/// Recursively copies files from `from` to `to`, skipping files that already exist.
+fn copy_missing_dir(from: &Path, to: &Path) -> std::io::Result<bool> {
+    fs::create_dir_all(to)?;
+    let mut copied_any = false;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            if copy_missing_dir(&entry.path(), &target)? {
+                copied_any = true;
+            }
+        } else if !target.exists() {
+            fs::copy(entry.path(), &target)?;
+            copied_any = true;
+        }
+    }
+    Ok(copied_any)
 }
 
 /// Counts the `.json` files of a folder (recursively).
+#[cfg(test)]
 fn count_json_files(dir: &Path) -> usize {
     fn walk(dir: &Path, depth: usize) -> usize {
         if depth > MAX_DEPTH {
@@ -220,6 +235,7 @@ fn count_json_files(dir: &Path) -> usize {
 }
 
 /// `true` when the path points to a `.json` file.
+#[cfg(test)]
 fn is_json(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
@@ -344,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn keeps_user_templates_when_they_already_exist() {
+    fn keeps_user_templates_and_adds_missing_defaults() {
         let tmp = std::env::temp_dir().join(format!(
             "semi-utils-keep-templates-{}",
             std::process::id()
@@ -355,12 +371,19 @@ mod tests {
         let templates_dir = tmp.join("data").join("templates");
         fs::create_dir_all(resource_dir.join("templates")).unwrap();
         fs::create_dir_all(&templates_dir).unwrap();
-        fs::write(resource_dir.join("templates").join("default.json"), "[]").unwrap();
-        fs::write(templates_dir.join("mine.json"), "[]").unwrap();
+        fs::write(resource_dir.join("templates").join("default.json"), "[\"new\"]").unwrap();
+        fs::write(resource_dir.join("templates").join("mine.json"), "[\"bundled\"]").unwrap();
+        fs::write(templates_dir.join("mine.json"), "[\"user-edited\"]").unwrap();
 
+        assert!(ensure_default_templates(&templates_dir, &resource_dir.join("templates")).unwrap());
+        assert!(templates_dir.join("default.json").exists());
+        // User's existing file must NOT be overwritten.
+        assert_eq!(
+            fs::read_to_string(templates_dir.join("mine.json")).unwrap(),
+            "[\"user-edited\"]"
+        );
+        // Subsequent calls are no-ops.
         assert!(!ensure_default_templates(&templates_dir, &resource_dir.join("templates")).unwrap());
-        assert!(!templates_dir.join("default.json").exists());
-        assert!(templates_dir.join("mine.json").exists());
 
         let _ = fs::remove_dir_all(&tmp);
     }
