@@ -168,6 +168,10 @@ impl BufferPool {
 struct GpuContext {
     device: wgpu::Device,
     queue: wgpu::Queue,
+    /// Serializes GPU submissions that share the pooled storage/staging buffers
+    /// across concurrent `rayon` batch worker threads (prevents concurrent
+    /// `map_async` panics and avoids multi-GB duplicate GPU allocations).
+    exec_lock: std::sync::Mutex<()>,
     /// The reusable buffers.
     pool: std::sync::Mutex<BufferPool>,
     info: GpuInfo,
@@ -317,6 +321,7 @@ impl GpuContext {
         Some(GpuContext {
             device,
             queue,
+            exec_lock: std::sync::Mutex::new(()),
             pool: std::sync::Mutex::new(BufferPool::default()),
             info,
             max_storage_binding,
@@ -744,6 +749,7 @@ pub fn resize_crop_bilinear(
     if dst_w == 0 || dst_h == 0 || src.width == 0 || src.height == 0 {
         return None;
     }
+    let _gpu_guard = context.exec_lock.lock().unwrap_or_else(|e| e.into_inner());
 
     let buffer = context.create_storage_buffer("resize-dst", u64::from(dst_w) * u64::from(dst_h) * 4)?;
     let mut encoder = context.encoder("resize-encoder");
@@ -1145,6 +1151,7 @@ pub fn fused_alignment_crop(plan: &AlignmentPlan) -> Option<Img> {
     if plan.out_w == 0 || plan.out_h == 0 {
         return None;
     }
+    let _gpu_guard = context.exec_lock.lock().unwrap_or_else(|e| e.into_inner());
 
     let started = std::time::Instant::now();
     let mut canvas: Option<wgpu::Buffer> = None;
@@ -1405,6 +1412,7 @@ pub fn shadow_composite(
     if blurred_alpha.len() < (full_w as usize) * (full_h as usize) {
         return None;
     }
+    let _gpu_guard = context.exec_lock.lock().unwrap_or_else(|e| e.into_inner());
 
     // The alpha plane is uploaded packed: four values per `u32` (the plane
     // is four times smaller than the image itself).
@@ -1513,6 +1521,7 @@ pub fn blur_image(image: &Img, radius: i32) -> Option<Img> {
     if radius <= 0 || image.width == 0 || image.height == 0 {
         return None;
     }
+    let _gpu_guard = context.exec_lock.lock().unwrap_or_else(|e| e.into_inner());
 
     let source = context.upload_image("blur-src", image)?;
     let temp = context.create_storage_buffer(
