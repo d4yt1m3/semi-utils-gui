@@ -6,6 +6,20 @@ use tauri_plugin_opener::OpenerExt;
 
 const REPOSITORY: &str = "d4yt1m3/semi-utils-gui";
 
+/// The branch that holds the updater manifests, one file per version.
+///
+/// The manifest of a version never changes, so the file name contains the
+/// version and the CDN can cache it forever.
+#[cfg(any(windows, test))]
+const UPDATER_ENDPOINT: &str =
+    "https://raw.githubusercontent.com/d4yt1m3/semi-utils-gui/latest/updater";
+
+/// The URL of the updater manifest of a version.
+#[cfg(any(windows, test))]
+fn manifest_url(version: &Version) -> String {
+    format!("{UPDATER_ENDPOINT}/{version}.json")
+}
+
 #[derive(Deserialize)]
 struct Release {
     tag_name: String,
@@ -74,7 +88,6 @@ pub async fn check_app_update(app: tauri::AppHandle) -> Result<Option<AvailableU
                 ("macos", "x86_64") => release.has_asset(|name| name.ends_with("_x64.dmg")),
                 ("windows", "x86_64") => {
                     release.has_asset(|name| name.ends_with("_x64-setup.exe"))
-                        && (!can_install || release.has_asset(|name| name == "latest.json"))
                 }
                 _ => false,
             };
@@ -112,10 +125,9 @@ pub async fn install_app_update(
 
         let version = Version::parse(&version).map_err(|err| err.to_string())?;
         let key = option_env!("SEMI_UTILS_UPDATER_PUBKEY").ok_or("当前构建未配置更新公钥")?;
-        let endpoint =
-            format!("https://github.com/{REPOSITORY}/releases/download/v{version}/latest.json")
-                .parse()
-                .map_err(|_| "更新地址无效")?;
+        // The manifest of a version lives on the `latest` branch, so that
+        // the release page only carries the installers.
+        let endpoint = manifest_url(&version).parse().map_err(|_| "更新地址无效")?;
         let update = app
             .updater_builder()
             .pubkey(key)
@@ -124,7 +136,7 @@ pub async fn install_app_update(
             .map_err(|err| err.to_string())?
             .check()
             .await
-            .map_err(|err| err.to_string())?
+            .map_err(|err| format!("无法获取更新清单: {err}"))?
             .ok_or("此版本已不可用")?;
         if update.version != version.to_string() {
             return Err("更新清单版本与所选版本不一致".into());
@@ -148,5 +160,25 @@ pub async fn install_app_update(
     {
         let _ = (app, version, progress);
         Err("当前平台请前往 GitHub 下载更新".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_manifest_of_a_version_lives_on_the_latest_branch() {
+        let version = Version::parse("3.0.0-beta.8").unwrap();
+        assert_eq!(
+            manifest_url(&version),
+            "https://raw.githubusercontent.com/d4yt1m3/semi-utils-gui/latest/updater/3.0.0-beta.8.json"
+        );
+    }
+
+    #[test]
+    fn a_prerelease_keeps_its_suffix_in_the_file_name() {
+        let version = Version::parse("3.0.0-beta.8").unwrap();
+        assert!(manifest_url(&version).ends_with("/3.0.0-beta.8.json"));
     }
 }
