@@ -12,10 +12,12 @@ imported photos at the bottom and an inspector panel on the right.
 
 ```sh
 pnpm install
-pnpm dev      # Vite dev server on http://localhost:1420
-pnpm test     # Vitest + Testing Library (79 tests)
-pnpm build    # type-check (tsc --noEmit) + production build into dist/
-pnpm preview  # serve the production build
+pnpm dev         # Vite dev server on http://localhost:1420
+pnpm typecheck   # tsc --noEmit
+pnpm test        # Vitest + Testing Library (103 test cases)
+pnpm test:watch  # Vitest in watch mode
+pnpm build       # type-check (tsc --noEmit) + production build into dist/
+pnpm preview     # serve the production build
 ```
 
 The commands above only cover the frontend. To run the whole desktop app
@@ -41,7 +43,7 @@ it is required by pnpm v12 to run esbuild's postinstall script.
 │  · floating EXIF pill                        │  template source     │
 │  · export progress banner                    │  output settings     │
 ├───────────────────────────────────────────────┤                      │
-│  Filmstrip (128px) — thumbnails · selection   │                      │
+│  Filmstrip (144px) — thumbnails · selection   │                      │
 └───────────────────────────────────────────────┴──────────────────────┘
 ```
 
@@ -57,6 +59,9 @@ it is required by pnpm v12 to run esbuild's postinstall script.
   photo with the rendered watermark. `←` / `→` step through the filmstrip.
 * Photos, folders and files can be dropped anywhere on the window — the native
   drag & drop overlay appears while dragging.
+* The 24 bundled templates are grouped into four gallery categories —
+  背景模糊 / Logo 水印 / 参数水印 / 边框与画幅 — plus a 自定义 category for
+  the templates the user creates.
 
 ## Architecture
 
@@ -73,10 +78,15 @@ src/
     stage/drop-overlay.tsx    full-window drag & drop overlay
     inspector/inspector-panel.tsx   segmented 样式 / 导出 tabs
     inspector/template-gallery.tsx  visual template cards (2 columns)
-    inspector/style-tweaks.tsx     圆角 / 阴影 / 背景模糊 / 自定义文案
+    inspector/template-settings.tsx per-template fine settings (text / visual)
+    inspector/style-tweaks.tsx     圆角 / 阴影 / 背景模糊 / 自定义文案 / EXIF
+    inspector/signature-settings.tsx PNG signature placement (anchor, size, opacity)
+    inspector/postcard-settings.tsx 明信片标志素材、位置与文字位置
     inspector/export-settings.tsx   输出目录 / 质量 / 子采样 / 覆盖
+    inspector/photo-info.tsx        EXIF / 色板信息
     template-editor.tsx       CodeMirror 6 JSON editor
     template-source-dialog.tsx spacious template source drawer
+    settings.tsx              theme + app update (check / install / releases)
     dialogs.tsx               prompt + confirmation dialogs
     theme-provider.tsx        light / dark / system theme persisted in localStorage
     ui/                       shadcn/ui primitives (Radix based)
@@ -95,16 +105,29 @@ src/
     style-overrides-store.ts  pure parse / serialize / prune of the tweaks
     style-schema.ts           generated per-template tweak schema
     exif.ts                   EXIF summarisation for the floating pill
-    signatures.ts             signature helpers shared with the backend
+    signatures.ts             signature anchors, sizing and layout helpers
     utils.ts                  `cn` helper
-public/previews/              rendered previews of the 24 bundled templates
+  test/
+    setup.ts                  Vitest setup (jsdom, testing-library cleanup)
+  # Vitest test files
+  components/inspector/template-gallery.test.tsx  gallery categorisation & cards
+  hooks/use-style-overrides.test.ts                debounced persistence & reset hook
+  lib/exif.test.ts                                 EXIF summarisation
+  lib/signatures.test.ts                           signature helpers
+  lib/style-overrides-store.test.ts                storage parse / serialize / prune
+  lib/templates.test.ts                            template categories & previews
+public/previews/              rendered previews of the 24 bundled templates (23 JPEG)
+vitest.config.ts              Vitest configuration (node env, jsdom per file)
 ```
 
 ## Tauri IPC contract
 
 All backend calls live in `src/lib/tauri.ts` and mirror the Rust commands
 exactly. The Rust commands use `#[tauri::command(rename_all = "snake_case")]`,
-so **the arguments are snake_case as well**:
+so **the arguments are snake_case as well**. The table lists every command
+registered in `desktop/src-tauri/src/lib.rs`.
+
+### Configuration and templates
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
@@ -114,24 +137,71 @@ so **the arguments are snake_case as well**:
 | `get_template` | `{ template_name }` | `string` |
 | `create_template` | `{ template_name, content }` | — |
 | `delete_template` | `{ template_name }` | — |
-| `pick_folder` | `{ default_path }` | `string \| null` |
-| `pick_files` | `{ default_path }` | `string[]` |
-| `expand_import_paths` | `{ paths, suffixes }` | `PhotoEntry[]` |
+| `list_system_fonts` | — | `SystemFont[]` (`{ id, label }`) |
+
+`get_config` returns
+`{ input_folder, output_folder, override_existed, quality, subsampling, supported_file_suffixes, template_name, template, templates, app_version }`
+and `save_config` accepts
+`{ input_folder, output_folder, override_existed, quality, subsampling?, template_name, template }`.
+
+### Files, folders and previews
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `scan_file_trees` | `{ input_folder, output_folder, suffixes? }` | `{ input_files, output_files }` (`FileTreeNode[]`) |
+| `pick_folder` | `{ default_path? }` | `string \| null` |
+| `pick_files` | `{ default_path? }` | `string[]` |
+| `expand_import_paths` | `{ paths, suffixes? }` | `PhotoEntry[]` |
 | `reveal_in_file_manager` | `{ path }` | — |
 | `preview_image` | `{ path }` | `{ resolved_path, is_converted }` |
 | `render_watermark_preview` | `{ payload }` | `{ resolved_path, is_converted }` |
 | `get_thumbnail` | `{ path }` | `{ resolved_path, is_converted }` |
 | `get_image_exif` | `{ path }` | `Record<string, string>` |
-| `start_process` | `{ payload }` | `string` (batch id) |
-| `cancel_process` | `{ batch_id }` | — |
-| `process:event` | event listener | — |
+| `analyze_photo_palette` | `{ path }` | `PhotoPalette` (`{ colors, adaptive_bg, suggested_fg, suggested_muted }`) |
 
-`save_config` accepts
-`{ input_folder, output_folder, override_existed, quality, subsampling?, template_name, template }`,
 `render_watermark_preview` accepts
-`{ path, template_name?, template_content?, style_overrides?, max_size? }` and
+`{ path, template_name?, template_content?, style_overrides?, max_size? }`.
+`scan_file_trees` is registered on the Rust side but is not called by the
+frontend yet.
+
+### Signatures and postcard emblems
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `list_signatures` | — | `{ signatures, signatures_dir, builtin_ids }` |
+| `get_signature` | `{ signature_id }` | `SignatureSpec` |
+| `save_signature` | `{ signature_id, spec }` | `SignatureSpec` |
+| `delete_signature` | `{ signature_id }` | — |
+| `import_signature_png` | `{ payload }` | `SignatureSpec` |
+| `pick_signature_image` | `{ default_path? }` | `string \| null` |
+| `get_signature_png` | `{ signature_id }` | `string` (absolute path of the PNG) |
+| `verify_signature` | `{ signature_id }` | `{ id, ok, width, height, error }` |
+| `reset_signature` | `{ signature_id }` | `SignatureSpec` |
+| `list_postcard_emblems` | — | `PostcardEmblem[]` (`{ id, name }`) |
+| `pick_postcard_emblem` | — | `PostcardEmblem \| null` |
+
+`import_signature_png` accepts `{ path, id?, name? }`.
+
+### Batch export and updates
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `start_process` | `{ payload }` | `string` (batch id) |
+| `cancel_process` | `{ batch_id? }` | — |
+| `check_app_update` | — | `AvailableUpdate \| null` (`{ version, notes, canInstall }`) |
+| `open_app_releases` | `{ version? }` | — |
+| `install_app_update` | `{ version, progress }` (`progress` is a Tauri `Channel`) | — |
+| `process:event` | event listener | `ProcessEvent` |
+
 `start_process` accepts
-`{ files, input_folder, output_folder, template_name, override_existed, quality, subsampling, style_overrides? }`.
+`{ files, input_folder, output_folder, template_name, override_existed, quality, subsampling, style_overrides?, per_photo_overrides? }`.
+The three update commands are invoked directly from `src/components/settings.tsx`
+with `invoke()` (they are not wrapped in `src/lib/tauri.ts`);
+`install_app_update` only installs on Windows — every other platform is told to
+download the update from GitHub.
+
+The batch progress is streamed with the `process:event` event, whose payload is
+`{ id, type, total?, processed?, success?, skipped?, failure?, percent?, current?, status?, output_path?, error?, cancelled? }`.
 
 ## Browser fallback
 
