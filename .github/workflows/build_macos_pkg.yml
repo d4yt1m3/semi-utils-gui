@@ -29,14 +29,17 @@ jobs:
           node-version: 22
 
       - name: Set up pnpm
-        run: npm install -g pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          # Keep in sync with the `packageManager` field of desktop/package.json.
+          version: 12.14.0
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install frontend dependencies
         working-directory: desktop
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Download ExifTool
         run: |

@@ -13,8 +13,16 @@ imported photos at the bottom and an inspector panel on the right.
 ```sh
 pnpm install
 pnpm dev      # Vite dev server on http://localhost:1420
+pnpm test     # Vitest + Testing Library (79 tests)
 pnpm build    # type-check (tsc --noEmit) + production build into dist/
 pnpm preview  # serve the production build
+```
+
+The commands above only cover the frontend. To run the whole desktop app
+(Tauri shell + Rust engine), use the Tauri CLI from the `desktop` folder:
+
+```sh
+pnpm dlx @tauri-apps/cli@2 dev
 ```
 
 `pnpm-workspace.yaml` only carries pnpm settings (`allowBuilds` for esbuild);
@@ -41,8 +49,10 @@ it is required by pnpm v12 to run esbuild's postinstall script.
   colors); the choice is persisted in `localStorage` and can be toggled in the
   header.
 * There is **no "edit / save" mode** — every parameter change is applied
-  immediately and persisted automatically (debounced, 350 ms) with a subtle
-  `已自动保存` / `保存中...` indicator.
+  immediately and persisted automatically with a subtle `已自动保存` /
+  `保存中...` indicator. The watermark tweaks ("样式微调") and the per-template
+  fine settings live in two versioned `localStorage` documents, so they
+  survive a restart; a reset clears the stored entry right away.
 * Hold `Space` (or hold the **按住对比原图** button) to compare the original
   photo with the rendered watermark. `←` / `→` step through the filmstrip.
 * Photos, folders and files can be dropped anywhere on the window — the native
@@ -75,13 +85,19 @@ src/
     use-library.ts            imported photos, selection, search, export marks
     use-photo-preview.ts      debounced, race-safe live watermark preview
     use-process.ts            batch export lifecycle & `process:event` stream
+    use-style-overrides.ts    persisted global / per-photo watermark tweaks
+    use-template-settings.ts  persisted per-template fine settings
+    use-signatures.ts         PNG signatures and their placement sidecars
   lib/
     types.ts                  Rust payload types (snake_case, 1:1 with the backend)
     tauri.ts                  guarded IPC wrappers
-    templates.ts              bundled template preview mapping
+    templates.ts              bundled template preview mapping + categories
+    style-overrides-store.ts  pure parse / serialize / prune of the tweaks
+    style-schema.ts           generated per-template tweak schema
     exif.ts                   EXIF summarisation for the floating pill
+    signatures.ts             signature helpers shared with the backend
     utils.ts                  `cn` helper
-public/previews/              rendered previews of the seven bundled templates
+public/previews/              rendered previews of the 24 bundled templates
 ```
 
 ## Tauri IPC contract
