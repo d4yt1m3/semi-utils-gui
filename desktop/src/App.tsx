@@ -20,6 +20,7 @@ import { useSignatures } from "@/hooks/use-signatures";
 import { SignatureSettings } from "@/components/inspector/signature-settings";
 import { signatureTemplateKey } from "@/lib/signatures";
 import { useTemplateSettings } from "@/hooks/use-template-settings";
+import { useStyleOverrides } from "@/hooks/use-style-overrides";
 import {
   analyzePhotoPalette,
   isTauriRuntime,
@@ -27,8 +28,6 @@ import {
   revealInFileManager,
 } from "@/lib/tauri";
 import type { ExifOverrides, PhotoPalette, StyleOverrides } from "@/lib/types";
-
-const DEFAULT_OVERRIDES: StyleOverrides = {};
 
 function mergeStyleOverrides(
   global: StyleOverrides,
@@ -52,11 +51,23 @@ export default function App() {
   const library = useLibrary(config?.supported_file_suffixes);
   const processApi = useProcess();
 
-  const [globalOverrides, setGlobalOverrides] =
-    React.useState<StyleOverrides>(DEFAULT_OVERRIDES);
-  const [perPhotoOverrides, setPerPhotoOverrides] = React.useState<
-    Record<string, StyleOverrides>
-  >({});
+  // The watermark tweaks ("样式微调") — the hook persists them, so they
+  // survive a restart of the application.
+  //
+  // Scoping: the tweaks stay template agnostic, exactly like before — the
+  // batch wide tweaks are a single flat object that is *not* keyed by
+  // `draft.template_name` (they are previewed and exported with whatever
+  // template is active, and switching the template neither clears nor swaps
+  // them). The template specific fine settings live in their own store,
+  // `use-template-settings`, which *is* keyed by the template name.
+  const {
+    globalOverrides,
+    setGlobalOverrides,
+    perPhotoOverrides,
+    setPerPhotoOverrides,
+    resetGlobalOverrides,
+    resetPhotoOverrides,
+  } = useStyleOverrides();
   const [editScope, setEditScope] = React.useState<EditScope>("global");
   const [activePalette, setActivePalette] = React.useState<PhotoPalette | null>(
     null,
@@ -346,17 +357,13 @@ export default function App() {
   );
 
   const handleOverridesReset = React.useCallback(() => {
+    // The hook clears the persisted state as well.
     if (editScope === "photo" && activePhoto) {
-      const path = activePhoto.path;
-      setPerPhotoOverrides((prev) => {
-        const next = { ...prev };
-        delete next[path];
-        return next;
-      });
+      resetPhotoOverrides(activePhoto.path);
     } else {
-      setGlobalOverrides(DEFAULT_OVERRIDES);
+      resetGlobalOverrides();
     }
-  }, [editScope, activePhoto]);
+  }, [editScope, activePhoto, resetGlobalOverrides, resetPhotoOverrides]);
 
   const handleToggleLockPalette = React.useCallback(() => {
     setGlobalOverrides((prev) => {
@@ -478,6 +485,9 @@ export default function App() {
               percent={processApi.process.percent}
               current={processApi.process.current}
               error={processApi.process.error}
+              issues={processApi.process.issues}
+              issuesTruncated={processApi.process.issuesTruncated}
+              cancelledUnprocessed={processApi.process.cancelledUnprocessed}
               onCancel={() => void processApi.cancel()}
               onRevealOutput={() => void handleRevealOutput()}
               onDismiss={processApi.reset}

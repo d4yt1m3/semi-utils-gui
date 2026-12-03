@@ -24,7 +24,8 @@ const SKIPPED_VERSION_PREFIX = "semi-utils-skipped-update:";
 export function Settings({ version, busy }: { version?: string; busy: boolean }) {
   const { theme, setTheme } = useTheme();
   const [settingsOpen, setSettingsOpen] = React.useState(false);
-  const [autoCheck, setAutoCheck] = React.useState(() => localStorage.getItem(AUTO_CHECK) !== "off");
+  // 默认关闭，等更新链加固后再打开：只有用户明确存过 "on" 才视为开启。
+  const [autoCheck, setAutoCheck] = React.useState(() => localStorage.getItem(AUTO_CHECK) === "on");
   const [checking, setChecking] = React.useState(false);
   const [status, setStatus] = React.useState("");
   const [update, setUpdate] = React.useState<AvailableUpdate | null>(null);

@@ -1,12 +1,7 @@
 .idea
 .DS_Store
-release
+exiftool
+tmp
 input
 output
-__pycache__
-logos/logo_psds
-exiftool
-build
-dist
-logs
-tmp
+.pnpm-store

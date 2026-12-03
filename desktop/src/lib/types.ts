@@ -223,7 +223,7 @@ export interface ProcessEvent {
   percent?: number;
   current?: string;
   status?: ProcessEventStatus;
-  output_path?: string;
+  output_path?: string | null;
   error?: string | null;
   cancelled?: boolean;
 }

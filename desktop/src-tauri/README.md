@@ -49,7 +49,7 @@ shapes and the events of the batch engine) is documented in
 cargo test
 
 # 2. start the application (from the `desktop` folder)
-pnpm tauri dev
+pnpm dlx @tauri-apps/cli@2 dev
 ```
 
 In development mode the backend uses `<repo>/config` for the configuration and
