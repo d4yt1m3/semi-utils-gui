@@ -42,7 +42,7 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 - **明信片标志**：为明信片模板导入自定义标志素材，可调整标志大小与位置；
   导出时输出正反两张成对的明信片 JPEG。
 - **批量导出**：可设置输出目录、JPEG 质量、子采样与覆盖策略，导出过程显示
-  进度并支持取消。
+  进度并支持取消；结束后可展开失败 / 跳过明细并复制报告。
 - **Windows 自动更新**：应用启动时检查 GitHub Releases，Windows 构建支持
   在应用内直接下载并安装更新。
 - **深浅色主题**：默认深色工作室风格，主题选择会记住。
@@ -176,7 +176,7 @@ pnpm dlx @tauri-apps/cli@2 dev    # 完整应用：Tauri 外壳 + Rust 引擎
 ```sh
 cd desktop
 pnpm typecheck                   # tsc --noEmit
-pnpm test                        # Vitest（103 个用例）
+pnpm test                        # Vitest（116 个用例）
 pnpm build                       # 类型检查 + 生产构建
 
 cd src-tauri

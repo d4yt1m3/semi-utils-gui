@@ -14,7 +14,7 @@ imported photos at the bottom and an inspector panel on the right.
 pnpm install
 pnpm dev         # Vite dev server on http://localhost:1420
 pnpm typecheck   # tsc --noEmit
-pnpm test        # Vitest + Testing Library (103 test cases)
+pnpm test        # Vitest + Testing Library (116 test cases)
 pnpm test:watch  # Vitest in watch mode
 pnpm build       # type-check (tsc --noEmit) + production build into dist/
 pnpm preview     # serve the production build
@@ -103,6 +103,7 @@ src/
     tauri.ts                  guarded IPC wrappers
     templates.ts              bundled template preview mapping + categories
     style-overrides-store.ts  pure parse / serialize / prune of the tweaks
+    process-events.ts         pure reducer of the export progress events
     style-schema.ts           generated per-template tweak schema
     exif.ts                   EXIF summarisation for the floating pill
     signatures.ts             signature anchors, sizing and layout helpers
@@ -111,8 +112,10 @@ src/
     setup.ts                  Vitest setup (jsdom, testing-library cleanup)
   # Vitest test files
   components/inspector/template-gallery.test.tsx  gallery categorisation & cards
+  components/stage/export-banner.test.tsx          export counters & failure details
   hooks/use-style-overrides.test.ts                debounced persistence & reset hook
   lib/exif.test.ts                                 EXIF summarisation
+  lib/process-events.test.ts                       export event reducer & report
   lib/signatures.test.ts                           signature helpers
   lib/style-overrides-store.test.ts                storage parse / serialize / prune
   lib/templates.test.ts                            template categories & previews

@@ -485,6 +485,9 @@ export default function App() {
               percent={processApi.process.percent}
               current={processApi.process.current}
               error={processApi.process.error}
+              issues={processApi.process.issues}
+              issuesTruncated={processApi.process.issuesTruncated}
+              cancelledUnprocessed={processApi.process.cancelledUnprocessed}
               onCancel={() => void processApi.cancel()}
               onRevealOutput={() => void handleRevealOutput()}
               onDismiss={processApi.reset}
