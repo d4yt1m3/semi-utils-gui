@@ -4202,7 +4202,7 @@ dependencies = [
 
 [[package]]
 name = "semi-utils-desktop"
-version = "3.0.0-beta.7"
+version = "3.0.0-beta.8"
 dependencies = [
  "ab_glyph",
  "env_logger",
