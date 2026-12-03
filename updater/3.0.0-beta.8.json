@@ -1,0 +1,9 @@
+{
+  "version": "3.0.0-beta.8",
+  "platforms": {
+    "windows-x86_64": {
+      "url": "https://github.com/d4yt1m3/semi-utils-gui/releases/download/v3.0.0-beta.8/Semi-Utils.Pro_3.0.0-beta.8_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTQ3VRa012OWVNeVZQN0RJTExtTmhwMk9mZDVhK3k5RXB0NW5LM1NVRHU3K0Zydi9aV1Vra2lmQmN4SFdONU5CQjVXOE9TeHovQWg5dTFkR2NFUGt1WExuWkU5V1FEZlFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MjY5MjEwCWZpbGU6U2VtaS1VdGlscyBQcm9fMy4wLjAtYmV0YS44X3g2NC1zZXR1cC5leGUJdmVyc2lvbjozLjAuMC1iZXRhLjgKd2x6T1o4SVp3WTdwV2NkczNDZ0t6Yk5JSHRCbEpKR2lsMUFWbmRvMlJwWlFMWTZlakJYY09MbGMwVUdNc3BiZWUyNUl3YnRCSTZndkxJYjN1WkpPQ1E9PQo="
+    }
+  }
+}
