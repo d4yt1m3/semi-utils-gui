@@ -1,0 +1,61 @@
+[
+  {
+    "processor_name": "grain",
+    "amount": 0.06,
+    "seed": 9
+  },
+  {
+    "processor_name": "vignette",
+    "amount": 0.08,
+    "radius": 1.05
+  },
+  {
+    "processor_name": "margin",
+    "color": "{{ palette_bg | default('#F2ECE2') }}",
+    "top_margin": "{{ [[vh(10), vw(10)] | min, 1] | max }}",
+    "right_margin": "{{ [[vh(12), vw(12)] | min, 1] | max }}",
+    "bottom_margin": "{{ [[vh(14), vw(14)] | min, 1] | max }}",
+    "left_margin": "{{ [[vh(12), vw(12)] | min, 1] | max }}"
+  },
+  {
+    "processor_name": "monochrome",
+    "mode": "sepia",
+    "amount": 0.16
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "F I E L D   N O T E S   /   {{ (((exif.DateTimeOriginal or exif.CreateDate | default('2024-06-18')) | string)[:10] | replace(':', '.') | replace('-', '.') | tojson)[1:-1] }}",
+    "color": "{{ palette_fg | default('#1A1A1A') }}",
+    "height": "{{ [[vh(1.7), vw(1.7)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "AlibabaPuHuiTi-2-45-Light.otf"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      4,
+      5
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "left",
+    "offsets": "{{ [[0,0], [[vh(-12), vw(-12)] | max, [vh(11.6), vw(11.6)] | min]] }}"
+  },
+  {
+    "processor_name": "color_palette",
+    "colors": "{{ palette | join(',') }}",
+    "height": "{{ [[vh(3.6), vw(3.6)] | min, 1] | max }}",
+    "swatch_size": "{{ [[vh(3.2), vw(3.2)] | min, 1] | max }}",
+    "gap": "{{ [[vh(1.6), vw(1.6)] | min, 1] | max }}",
+    "shape": "pill"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      6,
+      7
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "left",
+    "offsets": "{{ [[0,0], [[vh(-12), vw(-12)] | max, [vh(6.4), vw(6.4)] | min]] }}"
+  }
+]

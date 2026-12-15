@@ -14,7 +14,7 @@ imported photos at the bottom and an inspector panel on the right.
 pnpm install
 pnpm dev         # Vite dev server on http://localhost:1420
 pnpm typecheck   # tsc --noEmit
-pnpm test        # Vitest + Testing Library (116 test cases)
+pnpm test        # Vitest + Testing Library (126 test cases)
 pnpm test:watch  # Vitest in watch mode
 pnpm build       # type-check (tsc --noEmit) + production build into dist/
 pnpm preview     # serve the production build
@@ -59,7 +59,7 @@ it is required by pnpm v12 to run esbuild's postinstall script.
   photo with the rendered watermark. `←` / `→` step through the filmstrip.
 * Photos, folders and files can be dropped anywhere on the window — the native
   drag & drop overlay appears while dragging.
-* The 24 bundled templates are grouped into four gallery categories —
+* The 36 bundled templates are grouped into four gallery categories —
   背景模糊 / Logo 水印 / 参数水印 / 边框与画幅 — plus a 自定义 category for
   the templates the user creates.
 
@@ -113,13 +113,16 @@ src/
   # Vitest test files
   components/inspector/template-gallery.test.tsx  gallery categorisation & cards
   components/stage/export-banner.test.tsx          export counters & failure details
+  components/settings.test.tsx                    startup and manual update checks
   hooks/use-style-overrides.test.ts                debounced persistence & reset hook
   lib/exif.test.ts                                 EXIF summarisation
   lib/process-events.test.ts                       export event reducer & report
   lib/signatures.test.ts                           signature helpers
+  lib/studio-filters.test.ts                        studio filters
+  lib/studio-preferences.test.ts                    persisted studio preferences
   lib/style-overrides-store.test.ts                storage parse / serialize / prune
   lib/templates.test.ts                            template categories & previews
-public/previews/              rendered previews of the 24 bundled templates (23 JPEG)
+public/previews/              rendered previews of the 36 bundled templates (35 JPEG)
 vitest.config.ts              Vitest configuration (node env, jsdom per file)
 ```
 

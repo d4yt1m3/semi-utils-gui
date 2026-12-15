@@ -913,6 +913,313 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
       },
     ],
   },
+  "柯达Portra胶片条": {
+    text: [
+      { id: "top_left", label: "左上" },
+      { id: "top_right", label: "右上" },
+      { id: "bottom_left", label: "左下" },
+      { id: "bottom_right", label: "右下" },
+    ],
+    visual: [
+      {
+        id: "frame_color",
+        label: "外框颜色",
+        type: "color",
+        default: "#F2EDE4",
+      },
+      {
+        id: "film_color",
+        label: "胶片颜色",
+        type: "color",
+        default: "#2A1F16",
+      },
+      {
+        id: "hole_color",
+        label: "齿孔颜色",
+        type: "color",
+        default: "#F4F3EE",
+      },
+      {
+        id: "text_color",
+        label: "印字颜色",
+        type: "color",
+        default: "#E8A848",
+      },
+      {
+        id: "strip_ratio",
+        label: "胶片边比例",
+        type: "number",
+        default: 0.16,
+        min: 0.06,
+        max: 0.25,
+        step: 0.005,
+      },
+    ],
+  },
+  "依尔福黑白暗房": {
+    text: [
+      { id: "caption", label: "感光度" },
+    ],
+    visual: [
+      {
+        id: "frame_color",
+        label: "暗房底色",
+        type: "color",
+        default: "#0E0E10",
+      },
+      {
+        id: "text_color",
+        label: "片名颜色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+    ],
+  },
+  "120中画幅6×6方片": {
+    text: [
+      { id: "caption", label: "说明" },
+    ],
+    visual: [
+      {
+        id: "canvas_backdrop",
+        label: "画幅底色",
+        type: "color",
+        default: "#252420",
+      },
+      {
+        id: "canvas_padding_vh",
+        label: "画幅留白 (%)",
+        type: "number",
+        default: 11.0,
+        min: 5.0,
+        max: 30.0,
+        step: 0.5,
+      },
+      {
+        id: "text_color",
+        label: "参数颜色",
+        type: "color",
+        default: "#DBCEB7",
+      },
+    ],
+  },
+  "博物馆超大留白": {
+    text: [
+      { id: "caption", label: "馆藏标签" },
+    ],
+    visual: [
+      {
+        id: "frame_color",
+        label: "卡纸颜色",
+        type: "color",
+        default: "#FAFAF8",
+      },
+      {
+        id: "text_color",
+        label: "馆藏标签颜色",
+        type: "color",
+        default: "#2E2A24",
+      },
+    ],
+  },
+  "联系印样网格": {
+    text: [
+      { id: "frame_1", label: "帧号 1" },
+      { id: "frame_2", label: "帧号 2" },
+      { id: "frame_3", label: "帧号 3" },
+      { id: "frame_4", label: "帧号 4" },
+    ],
+    visual: [
+      {
+        id: "frame_color",
+        label: "印样底色",
+        type: "color",
+        default: "#111111",
+      },
+      {
+        id: "text_color",
+        label: "帧号颜色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+    ],
+  },
+  "极简黑白线框": {
+    text: [
+      { id: "caption", label: "说明" },
+    ],
+    visual: [
+      {
+        id: "frame_color",
+        label: "细线颜色",
+        type: "color",
+        default: "#D0D0CC",
+      },
+      {
+        id: "text_color",
+        label: "参数颜色",
+        type: "color",
+        default: "#5F5F5F",
+      },
+    ],
+  },
+  "暖色大地系": {
+    text: [
+      { id: "caption", label: "说明" },
+    ],
+    visual: [
+      {
+        id: "frame_color",
+        label: "留白底色",
+        type: "color",
+        default: "#F2ECE2",
+      },
+      {
+        id: "text_color",
+        label: "题注颜色",
+        type: "color",
+        default: "#1A1A1A",
+      },
+    ],
+  },
+  "赛博霓虹": {
+    text: [
+      { id: "title", label: "标题" },
+      { id: "caption", label: "感光度" },
+    ],
+    visual: [
+      {
+        id: "frame_color",
+        label: "霓虹描边颜色",
+        type: "color",
+        default: "#00FFF0",
+      },
+      {
+        id: "text_color",
+        label: "标题霓虹色",
+        type: "color",
+        default: "#00FFF0",
+      },
+    ],
+  },
+  "小红书竖版3比4封面": {
+    text: [
+      { id: "title", label: "封面标题" },
+      { id: "caption", label: "账号署名" },
+    ],
+    visual: [
+      {
+        id: "canvas_backdrop",
+        label: "封面底色",
+        type: "color",
+        default: "#E9E4DF",
+      },
+      {
+        id: "canvas_padding_vh",
+        label: "封面留白 (%)",
+        type: "number",
+        default: 0.0,
+        min: 0.0,
+        max: 12.0,
+        step: 0.5,
+      },
+      {
+        id: "text_color",
+        label: "标题颜色",
+        type: "color",
+        default: "#FFFFFF",
+      },
+    ],
+  },
+  "宝丽来撕边": {
+    text: [
+      { id: "date", label: "日期" },
+    ],
+    visual: [
+      {
+        id: "frame_color",
+        label: "相纸颜色",
+        type: "color",
+        default: "#FBFAF6",
+      },
+      {
+        id: "text_color",
+        label: "日期颜色",
+        type: "color",
+        default: "#344A67",
+      },
+    ],
+  },
+  "相机机身合成": {
+    text: [
+      { id: "caption", label: "说明" },
+    ],
+    visual: [
+      {
+        id: "camera_background",
+        label: "卡片底色",
+        type: "color",
+        default: "#F4F2ED",
+      },
+      {
+        id: "photo_fit",
+        label: "照片填充",
+        type: "enum",
+        default: "cover",
+        options: ["cover", "contain"],
+      },
+      {
+        id: "body_padding",
+        label: "机身留白 (%)",
+        type: "number",
+        default: 6.0,
+        min: 0.0,
+        max: 20.0,
+        step: 0.5,
+      },
+      {
+        id: "caption_color",
+        label: "说明颜色",
+        type: "color",
+        default: "#8A8580",
+      },
+    ],
+  },
+  "相机机身合成-横版": {
+    text: [
+      { id: "caption", label: "说明" },
+    ],
+    visual: [
+      {
+        id: "camera_background",
+        label: "卡片底色",
+        type: "color",
+        default: "#F4F2ED",
+      },
+      {
+        id: "photo_fit",
+        label: "照片填充",
+        type: "enum",
+        default: "cover",
+        options: ["cover", "contain"],
+      },
+      {
+        id: "body_padding",
+        label: "机身留白 (%)",
+        type: "number",
+        default: 5.0,
+        min: 0.0,
+        max: 20.0,
+        step: 0.5,
+      },
+      {
+        id: "caption_color",
+        label: "说明颜色",
+        type: "color",
+        default: "#8A8580",
+      },
+    ],
+  },
 };
 
 /**

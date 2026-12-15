@@ -1,6 +1,9 @@
 import * as React from "react";
-import { Check, ImageIcon, ImagePlus, Trash2 } from "lucide-react";
+import { Check, ImageIcon, ImagePlus, Star, Trash2 } from "lucide-react";
 
+import { Input } from "@/components/ui/input";
+import { searchTemplates } from "@/lib/studio-filters";
+import { readPreference, togglePreference, writePreference } from "@/lib/studio-preferences";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,6 +25,10 @@ import {
 } from "@/lib/templates";
 import { isSignatureKey } from "@/lib/signatures";
 import { cn } from "@/lib/utils";
+
+const FAVORITES_KEY = "semi-utils-template-favorites";
+const GALLERY_CATEGORIES = [{ id: "favorites", label: "收藏" } as const, ...TEMPLATE_CATEGORIES];
+type GalleryCategory = TemplateCategoryId | "favorites";
 
 export interface TemplateGalleryProps {
   templates: string[];
@@ -49,29 +56,36 @@ export function TemplateGallery({
     [templates],
   );
 
-  const [category, setCategory] = React.useState<TemplateCategoryId>(() =>
+  const [category, setCategory] = React.useState<GalleryCategory>(() =>
     activeTemplate
       ? templateCategory(activeTemplate)
       : firstPopulatedCategory(groups),
   );
   const [pendingDelete, setPendingDelete] = React.useState<string | null>(null);
 
+  const [query, setQuery] = React.useState("");
+  const [favorites, setFavorites] = React.useState(() => readPreference(FAVORITES_KEY));
+  React.useEffect(() => writePreference(FAVORITES_KEY, favorites), [favorites]);
+  const favoriteTemplates = templates.filter((name) => favorites.includes(name));
+  const searching = query.trim().length > 0;
+  const categoryLabel = GALLERY_CATEGORIES.find((item) => item.id === category)?.label;
+
   // Roving tab index — only the browsed category is in the tab order.
   const tabRefs = React.useRef<
-    Partial<Record<TemplateCategoryId, HTMLButtonElement | null>>
+    Partial<Record<GalleryCategory, HTMLButtonElement | null>>
   >({});
 
-  const focusCategory = (id: TemplateCategoryId) => {
+  const focusCategory = (id: GalleryCategory) => {
     setCategory(id);
     tabRefs.current[id]?.focus();
   };
 
   const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
-    const index = TEMPLATE_CATEGORIES.findIndex((item) => item.id === category);
+    const index = GALLERY_CATEGORIES.findIndex((item) => item.id === category);
     const step = (delta: number) => {
       const next =
-        TEMPLATE_CATEGORIES[
-          (index + delta + TEMPLATE_CATEGORIES.length) % TEMPLATE_CATEGORIES.length
+        GALLERY_CATEGORIES[
+          (index + delta + GALLERY_CATEGORIES.length) % GALLERY_CATEGORIES.length
         ];
       focusCategory(next.id);
     };
@@ -88,11 +102,11 @@ export function TemplateGallery({
         break;
       case "Home":
         event.preventDefault();
-        focusCategory(TEMPLATE_CATEGORIES[0].id);
+        focusCategory(GALLERY_CATEGORIES[0].id);
         break;
       case "End":
         event.preventDefault();
-        focusCategory(TEMPLATE_CATEGORIES[TEMPLATE_CATEGORIES.length - 1].id);
+        focusCategory(GALLERY_CATEGORIES[GALLERY_CATEGORIES.length - 1].id);
         break;
       default:
         break;
@@ -120,7 +134,7 @@ export function TemplateGallery({
     }
 
     if (previous.activeTemplate !== activeTemplate && activeTemplate) {
-      setCategory(templateCategory(activeTemplate));
+      setCategory((current) => current === "favorites" ? current : templateCategory(activeTemplate));
     }
   }, [templates, activeTemplate, groups]);
 
@@ -130,7 +144,8 @@ export function TemplateGallery({
     if (name) await onDelete(name);
   };
 
-  const visible = groups[category];
+  const visible = searching ? searchTemplates(templates, query, labels)
+    : category === "favorites" ? favoriteTemplates : groups[category];
   const activeCategory = activeTemplate
     ? templateCategory(activeTemplate)
     : null;
@@ -146,13 +161,18 @@ export function TemplateGallery({
 
   return (
     <>
+      <Input id="studio-template-search" type="search" aria-label="搜索模板"
+        aria-keyshortcuts="/" placeholder="搜索模板名称…"
+        value={query} onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => { if (event.key === "Escape") setQuery(""); }}
+        className="h-8 border-studio-hairline bg-studio-raised text-xs" />
       {/* First level — categories */}
-      <div
+      {!searching && <div
         role="tablist"
         aria-label="模板分类"
         className="scrollbar-thin -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1"
       >
-        {TEMPLATE_CATEGORIES.map((item) => {
+        {GALLERY_CATEGORIES.map((item) => {
           const isBrowsing = item.id === category;
           const holdsActive = item.id === activeCategory;
           return (
@@ -176,7 +196,7 @@ export function TemplateGallery({
                   : "border-studio-hairline text-muted-foreground hover:border-muted-foreground/40 hover:text-foreground",
               )}
             >
-              {item.label}
+              {item.label}{item.id === "favorites" && ` (${favoriteTemplates.length})`}
               {holdsActive && !isBrowsing ? (
                 <span
                   aria-hidden
@@ -186,23 +206,23 @@ export function TemplateGallery({
             </button>
           );
         })}
-      </div>
+      </div>}
 
       {/* Second level — templates of the browsed category */}
       <div
         id="template-gallery-panel"
-        role="tabpanel"
-        aria-label={TEMPLATE_CATEGORIES.find((item) => item.id === category)?.label}
+        role={searching ? "region" : "tabpanel"}
+        aria-label={searching ? "模板搜索结果" : categoryLabel}
         className="mt-2.5 space-y-2"
       >
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            {TEMPLATE_CATEGORIES.find((item) => item.id === category)?.label}
+          <span role="status" className="text-[11px] font-medium text-muted-foreground">
+            {searching ? "搜索命中" : categoryLabel}
             <span className="ml-1 tabular-nums text-muted-foreground/70">
               {visible.length}
             </span>
           </span>
-          {category === "custom" && onAddSignature ? (
+          {!searching && category === "custom" && onAddSignature ? (
             <Button
               variant="outline"
               size="sm"
@@ -219,7 +239,7 @@ export function TemplateGallery({
           <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-studio-hairline px-4 py-6 text-center">
             <ImageIcon className="size-5 text-muted-foreground/60" />
             <p className="text-[11px] text-muted-foreground">
-              {category === "custom"
+              {searching ? "没有匹配的模板" : category === "favorites" ? "点击模板上的星标添加收藏" : category === "custom"
                 ? onAddSignature
                   ? "还没有 PNG 签名，点击右上角添加"
                   : "还没有自定义模板"
@@ -235,6 +255,8 @@ export function TemplateGallery({
                 label={labels?.[name] ?? name}
                 preview={previews?.[name]}
                 active={name === activeTemplate}
+                favorite={favorites.includes(name)}
+                onToggleFavorite={() => setFavorites((items) => togglePreference(items, name))}
                 onSelect={onSelect}
                 onRequestDelete={setPendingDelete}
               />
@@ -287,6 +309,8 @@ function TemplateCard({
   name,
   label,
   preview: previewOverride,
+  favorite,
+  onToggleFavorite,
   active,
   onSelect,
   onRequestDelete,
@@ -295,6 +319,8 @@ function TemplateCard({
   label: string;
   /** The preview image of the card (the signature PNGs use it). */
   preview?: string;
+  favorite: boolean;
+  onToggleFavorite: () => void;
   active: boolean;
   onSelect: (name: string) => void;
   onRequestDelete: (name: string) => void;
@@ -304,7 +330,7 @@ function TemplateCard({
   return (
     <div
       className={cn(
-        "group relative overflow-hidden rounded-lg border bg-studio-raised text-left transition-all",
+        "group relative overflow-hidden rounded-lg border bg-studio-raised text-left transition-colors",
         active
           ? "border-primary/70 ring-2 ring-primary"
           : "border-studio-hairline hover:border-muted-foreground/40",
@@ -375,6 +401,12 @@ function TemplateCard({
         <div className="truncate px-2 py-1.5 text-[11px] font-medium">{label}</div>
       </button>
 
+      <Button type="button" size="icon-sm" variant="secondary"
+        aria-label={`收藏模板 ${label}`} aria-pressed={favorite}
+        onClick={onToggleFavorite}
+        className="absolute right-1.5 bottom-7 size-6 bg-black/70 text-white transition-colors">
+        <Star aria-hidden="true" className={cn("size-3", favorite && "fill-amber-400 text-amber-400")} />
+      </Button>
       {!preview ? (
         <Tooltip>
           <TooltipTrigger asChild>

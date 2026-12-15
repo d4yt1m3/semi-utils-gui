@@ -1,0 +1,1890 @@
+[
+  {
+    "slug": "nikon_z9",
+    "brand": "Nikon",
+    "model": "Nikon Z 9",
+    "image": "nikon_z9.png",
+    "width": 718,
+    "height": 610,
+    "screen_quad": [
+      [
+        153.0,
+        257.0
+      ],
+      [
+        398.0,
+        257.0
+      ],
+      [
+        398.0,
+        420.0
+      ],
+      [
+        153.0,
+        420.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.28,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z 9"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "z9"
+  },
+  {
+    "slug": "nikon_z8",
+    "brand": "Nikon",
+    "model": "Nikon Z 8",
+    "image": "nikon_z8.png",
+    "width": 718,
+    "height": 610,
+    "screen_quad": [
+      [
+        157.0,
+        302.0
+      ],
+      [
+        403.0,
+        302.0
+      ],
+      [
+        403.0,
+        466.0
+      ],
+      [
+        157.0,
+        466.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z 8"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "z8"
+  },
+  {
+    "slug": "nikon_z7",
+    "brand": "Nikon",
+    "model": "Nikon Z 7",
+    "image": "nikon_z7.png",
+    "width": 706,
+    "height": 600,
+    "screen_quad": [
+      [
+        145.0,
+        313.0
+      ],
+      [
+        415.0,
+        313.0
+      ],
+      [
+        415.0,
+        494.0
+      ],
+      [
+        145.0,
+        494.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z 7",
+        "NIKON Z7"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "z7"
+  },
+  {
+    "slug": "nikon_z7_ii",
+    "brand": "Nikon",
+    "model": "Nikon Z 7 II",
+    "image": "nikon_z7_ii.png",
+    "width": 706,
+    "height": 600,
+    "screen_quad": [
+      [
+        151.0,
+        287.0
+      ],
+      [
+        410.0,
+        287.0
+      ],
+      [
+        410.0,
+        457.0
+      ],
+      [
+        151.0,
+        457.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z 7_2",
+        "NIKON Z7II",
+        "NIKON Z 7II"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "z72"
+  },
+  {
+    "slug": "nikon_z6",
+    "brand": "Nikon",
+    "model": "Nikon Z 6",
+    "image": "nikon_z6.png",
+    "width": 706,
+    "height": 600,
+    "screen_quad": [
+      [
+        145.0,
+        313.0
+      ],
+      [
+        415.0,
+        313.0
+      ],
+      [
+        415.0,
+        494.0
+      ],
+      [
+        145.0,
+        494.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z 6",
+        "NIKON Z6"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "z6"
+  },
+  {
+    "slug": "nikon_z6_ii",
+    "brand": "Nikon",
+    "model": "Nikon Z 6 II",
+    "image": "nikon_z6_ii.png",
+    "width": 706,
+    "height": 600,
+    "screen_quad": [
+      [
+        152.0,
+        286.0
+      ],
+      [
+        411.0,
+        286.0
+      ],
+      [
+        411.0,
+        457.0
+      ],
+      [
+        152.0,
+        457.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z 6_2",
+        "NIKON Z6II",
+        "NIKON Z 6II"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "z62"
+  },
+  {
+    "slug": "nikon_z6_iii",
+    "brand": "Nikon",
+    "model": "Nikon Z 6 III",
+    "image": "nikon_z6_iii.png",
+    "width": 718,
+    "height": 610,
+    "screen_quad": [
+      [
+        126.0,
+        284.0
+      ],
+      [
+        431.0,
+        284.0
+      ],
+      [
+        431.0,
+        489.0
+      ],
+      [
+        126.0,
+        489.0
+      ]
+    ],
+    "screen_radius": 8.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z6_3",
+        "NIKON Z 6_3"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "z63"
+  },
+  {
+    "slug": "nikon_z5",
+    "brand": "Nikon",
+    "model": "Nikon Z 5",
+    "image": "nikon_z5.png",
+    "width": 706,
+    "height": 600,
+    "screen_quad": [
+      [
+        141.0,
+        284.0
+      ],
+      [
+        414.0,
+        284.0
+      ],
+      [
+        414.0,
+        468.0
+      ],
+      [
+        141.0,
+        468.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z 5"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "z5"
+  },
+  {
+    "slug": "nikon_z5_ii",
+    "brand": "Nikon",
+    "model": "Nikon Z 5 II",
+    "image": "nikon_z5_ii.png",
+    "width": 718,
+    "height": 610,
+    "screen_quad": [
+      [
+        126.0,
+        289.0
+      ],
+      [
+        445.0,
+        289.0
+      ],
+      [
+        445.0,
+        502.0
+      ],
+      [
+        126.0,
+        502.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z 5_2",
+        "NIKON Z5II",
+        "NIKON Z 5II"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "z52"
+  },
+  {
+    "slug": "nikon_z5_ii_c",
+    "brand": "Nikon",
+    "model": "Nikon Z 5 II C",
+    "image": "nikon_z5_ii_c.png",
+    "width": 718,
+    "height": 610,
+    "screen_quad": [
+      [
+        129.0,
+        244.0
+      ],
+      [
+        439.0,
+        244.0
+      ],
+      [
+        439.0,
+        456.0
+      ],
+      [
+        129.0,
+        456.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z 5_2C",
+        "NIKON Z5_2C",
+        "NIKON Z5IIC",
+        "NIKON Z 5IIC"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "z5iic"
+  },
+  {
+    "slug": "nikon_z50_ii",
+    "brand": "Nikon",
+    "model": "Nikon Z 50 II",
+    "image": "nikon_z50_ii.png",
+    "width": 718,
+    "height": 610,
+    "screen_quad": [
+      [
+        131.0,
+        280.0
+      ],
+      [
+        455.0,
+        280.0
+      ],
+      [
+        455.0,
+        500.0
+      ],
+      [
+        131.0,
+        500.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z 50_2",
+        "NIKON Z50II",
+        "NIKON Z 50II"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "z502"
+  },
+  {
+    "slug": "nikon_z30",
+    "brand": "Nikon",
+    "model": "Nikon Z 30",
+    "image": "nikon_z30.png",
+    "width": 718,
+    "height": 610,
+    "screen_quad": [
+      [
+        119.0,
+        248.0
+      ],
+      [
+        428.0,
+        248.0
+      ],
+      [
+        428.0,
+        454.0
+      ],
+      [
+        119.0,
+        454.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z 30",
+        "NIKON Z30"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "z30"
+  },
+  {
+    "slug": "nikon_zf",
+    "brand": "Nikon",
+    "model": "Nikon Zf",
+    "image": "nikon_zf.png",
+    "width": 718,
+    "height": 610,
+    "screen_quad": [
+      [
+        122.0,
+        299.0
+      ],
+      [
+        412.0,
+        299.0
+      ],
+      [
+        412.0,
+        492.0
+      ],
+      [
+        122.0,
+        492.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z F",
+        "NIKON ZF"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "zf"
+  },
+  {
+    "slug": "nikon_zfc",
+    "brand": "Nikon",
+    "model": "Nikon Z fc",
+    "image": "nikon_zfc.png",
+    "width": 706,
+    "height": 600,
+    "screen_quad": [
+      [
+        132.0,
+        281.0
+      ],
+      [
+        411.0,
+        281.0
+      ],
+      [
+        411.0,
+        466.0
+      ],
+      [
+        132.0,
+        466.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON Z FC"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "zfc"
+  },
+  {
+    "slug": "nikon_zr",
+    "brand": "Nikon",
+    "model": "Nikon ZR",
+    "image": "nikon_zr.png",
+    "width": 718,
+    "height": 610,
+    "screen_quad": [
+      [
+        111.0,
+        171.0
+      ],
+      [
+        536.0,
+        171.0
+      ],
+      [
+        536.0,
+        438.0
+      ],
+      [
+        111.0,
+        438.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON ZR"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "zr"
+  },
+  {
+    "slug": "nikon_d850",
+    "brand": "Nikon",
+    "model": "Nikon D850",
+    "image": "nikon_d850.png",
+    "width": 692,
+    "height": 684,
+    "screen_quad": [
+      [
+        167.0,
+        360.0
+      ],
+      [
+        434.0,
+        360.0
+      ],
+      [
+        434.0,
+        560.0
+      ],
+      [
+        167.0,
+        560.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "NIKON"
+      ],
+      "model_patterns": [
+        "NIKON D850"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "d850"
+  },
+  {
+    "slug": "sony_a1_ii",
+    "brand": "Sony",
+    "model": "Sony A1 II",
+    "image": "sony_a1_ii.png",
+    "width": 674,
+    "height": 594,
+    "screen_quad": [
+      [
+        106.0,
+        266.0
+      ],
+      [
+        399.0,
+        266.0
+      ],
+      [
+        399.0,
+        457.0
+      ],
+      [
+        106.0,
+        457.0
+      ]
+    ],
+    "screen_radius": 8.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "SONY"
+      ],
+      "model_patterns": [
+        "ILCE-1M2"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "a1m2"
+  },
+  {
+    "slug": "sony_a7c_ii",
+    "brand": "Sony",
+    "model": "Sony A7C II",
+    "image": "sony_a7c_ii.png",
+    "width": 504,
+    "height": 371,
+    "screen_quad": [
+      [
+        100.0,
+        146.0
+      ],
+      [
+        314.0,
+        146.0
+      ],
+      [
+        314.0,
+        289.0
+      ],
+      [
+        100.0,
+        289.0
+      ]
+    ],
+    "screen_radius": 8.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "SONY"
+      ],
+      "model_patterns": [
+        "ILCE-7CM2"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "a7c2"
+  },
+  {
+    "slug": "sony_a6400",
+    "brand": "Sony",
+    "model": "Sony A6400",
+    "image": "sony_a6400.png",
+    "width": 678,
+    "height": 490,
+    "screen_quad": [
+      [
+        92.0,
+        203.0
+      ],
+      [
+        404.0,
+        203.0
+      ],
+      [
+        404.0,
+        379.0
+      ],
+      [
+        92.0,
+        379.0
+      ]
+    ],
+    "screen_radius": 8.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "SONY"
+      ],
+      "model_patterns": [
+        "ILCE-6400"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "a6400"
+  },
+  {
+    "slug": "sony_a6700",
+    "brand": "Sony",
+    "model": "Sony A6700",
+    "image": "sony_a6700.png",
+    "width": 1098,
+    "height": 810,
+    "screen_quad": [
+      [
+        223.0,
+        310.0
+      ],
+      [
+        704.0,
+        310.0
+      ],
+      [
+        704.0,
+        633.0
+      ],
+      [
+        223.0,
+        633.0
+      ]
+    ],
+    "screen_radius": 8.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "SONY"
+      ],
+      "model_patterns": [
+        "ILCE-6700"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "a6700"
+  },
+  {
+    "slug": "sony_zv_e10",
+    "brand": "Sony",
+    "model": "Sony ZV-E10",
+    "image": "sony_zv_e10.png",
+    "width": 635,
+    "height": 480,
+    "screen_quad": [
+      [
+        118.0,
+        140.0
+      ],
+      [
+        418.0,
+        140.0
+      ],
+      [
+        418.0,
+        370.0
+      ],
+      [
+        118.0,
+        370.0
+      ]
+    ],
+    "screen_radius": 8.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "SONY"
+      ],
+      "model_patterns": [
+        "ZV-E10"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "zve10"
+  },
+  {
+    "slug": "sony_a7_iii",
+    "brand": "Sony",
+    "model": "Sony A7 III",
+    "image": "sony_a7_iii.png",
+    "width": 1600,
+    "height": 1125,
+    "screen_quad": [
+      [
+        268.54,
+        486.57
+      ],
+      [
+        976.35,
+        486.57
+      ],
+      [
+        976.35,
+        1019.64
+      ],
+      [
+        268.54,
+        1019.64
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "SONY"
+      ],
+      "model_patterns": [
+        "ILCE-7M3"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "a7m3"
+  },
+  {
+    "slug": "sony_a7_iv",
+    "brand": "Sony",
+    "model": "Sony A7 IV",
+    "image": "sony_a7_iv.png",
+    "width": 1600,
+    "height": 1099,
+    "screen_quad": [
+      [
+        258.78,
+        497.45
+      ],
+      [
+        976.73,
+        497.45
+      ],
+      [
+        976.73,
+        980.62
+      ],
+      [
+        258.78,
+        980.62
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "SONY"
+      ],
+      "model_patterns": [
+        "ILCE-7M4",
+        "A7 IV"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "a7m4"
+  },
+  {
+    "slug": "sony_a7_v",
+    "brand": "Sony",
+    "model": "Sony A7 V",
+    "image": "sony_a7_v.png",
+    "width": 1600,
+    "height": 1106,
+    "screen_quad": [
+      [
+        218.56,
+        461.49
+      ],
+      [
+        989.24,
+        461.49
+      ],
+      [
+        989.24,
+        977.82
+      ],
+      [
+        218.56,
+        977.82
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "SONY"
+      ],
+      "model_patterns": [
+        "ILCE-7M5"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "a7m5"
+  },
+  {
+    "slug": "sony_a7r_iii",
+    "brand": "Sony",
+    "model": "Sony A7R III",
+    "image": "sony_a7r_iii.png",
+    "width": 852,
+    "height": 600,
+    "screen_quad": [
+      [
+        143.0,
+        262.0
+      ],
+      [
+        515.0,
+        262.0
+      ],
+      [
+        515.0,
+        543.0
+      ],
+      [
+        143.0,
+        543.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "SONY"
+      ],
+      "model_patterns": [
+        "ILCE-7RM3"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "a7r3"
+  },
+  {
+    "slug": "sony_a7r_iv",
+    "brand": "Sony",
+    "model": "Sony A7R IV",
+    "image": "sony_a7r_iv.png",
+    "width": 1600,
+    "height": 1117,
+    "screen_quad": [
+      [
+        272.0,
+        486.4
+      ],
+      [
+        962.56,
+        486.4
+      ],
+      [
+        962.56,
+        1003.52
+      ],
+      [
+        272.0,
+        1003.52
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "SONY"
+      ],
+      "model_patterns": [
+        "ILCE-7RM4"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "a7r4"
+  },
+  {
+    "slug": "sony_a7r_v",
+    "brand": "Sony",
+    "model": "Sony A7R V",
+    "image": "sony_a7r_v.png",
+    "width": 1600,
+    "height": 1103,
+    "screen_quad": [
+      [
+        211.99,
+        465.72
+      ],
+      [
+        977.09,
+        465.72
+      ],
+      [
+        977.09,
+        977.74
+      ],
+      [
+        211.99,
+        977.74
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "SONY"
+      ],
+      "model_patterns": [
+        "ILCE-7RM5"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "a7r5"
+  },
+  {
+    "slug": "sony_rx1r_ii",
+    "brand": "Sony",
+    "model": "Sony RX1R II",
+    "image": "sony_rx1r_ii.png",
+    "width": 1379,
+    "height": 788,
+    "screen_quad": [
+      [
+        201.0,
+        210.0
+      ],
+      [
+        867.0,
+        210.0
+      ],
+      [
+        867.0,
+        710.0
+      ],
+      [
+        201.0,
+        710.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "SONY"
+      ],
+      "model_patterns": [
+        "DSC-RX1RM2"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "rx1r2"
+  },
+  {
+    "slug": "sony_rx1r_iii",
+    "brand": "Sony",
+    "model": "Sony RX1R III",
+    "image": "sony_rx1r_iii.png",
+    "width": 1006,
+    "height": 556,
+    "screen_quad": [
+      [
+        128.0,
+        148.0
+      ],
+      [
+        620.0,
+        148.0
+      ],
+      [
+        620.0,
+        519.0
+      ],
+      [
+        128.0,
+        519.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "SONY"
+      ],
+      "model_patterns": [
+        "DSC-RX1RM3"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "rx1r3"
+  },
+  {
+    "slug": "canon_5d_mark_iv",
+    "brand": "Canon",
+    "model": "Canon EOS 5D Mark IV",
+    "image": "canon_5d_mark_iv.png",
+    "width": 1600,
+    "height": 1514,
+    "screen_quad": [
+      [
+        303.63,
+        696.73
+      ],
+      [
+        946.1,
+        696.73
+      ],
+      [
+        946.1,
+        1123.14
+      ],
+      [
+        303.63,
+        1123.14
+      ]
+    ],
+    "screen_radius": 7.61,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "CANON"
+      ],
+      "model_patterns": [
+        "CANON EOS 5D MARK IV",
+        "CANON EOS 5D MARK IV BODY"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "canon5d4"
+  },
+  {
+    "slug": "canon_r5_mark_ii",
+    "brand": "Canon",
+    "model": "Canon EOS R5 Mark II",
+    "image": "canon_r5_mark_ii.png",
+    "width": 380,
+    "height": 349,
+    "screen_quad": [
+      [
+        64.0,
+        166.0
+      ],
+      [
+        229.0,
+        166.0
+      ],
+      [
+        229.0,
+        273.0
+      ],
+      [
+        64.0,
+        273.0
+      ]
+    ],
+    "screen_radius": 8.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "CANON"
+      ],
+      "model_patterns": [
+        "CANON EOS R5 MARK II",
+        "CANON EOS R5M2"
+      ]
+    },
+    "source": "see-through-camera",
+    "source_slug": "canonr5ii"
+  },
+  {
+    "slug": "hasselblad_x2d_100c",
+    "brand": "Hasselblad",
+    "model": "Hasselblad X2D 100C",
+    "image": "hasselblad_x2d_100c.png",
+    "width": 1600,
+    "height": 1165,
+    "screen_quad": [
+      [
+        155.83,
+        403.53
+      ],
+      [
+        941.14,
+        403.53
+      ],
+      [
+        941.14,
+        983.96
+      ],
+      [
+        155.83,
+        983.96
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "HASSELBLAD"
+      ],
+      "model_patterns": [
+        "X2D 100C"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "x2d"
+  },
+  {
+    "slug": "hasselblad_x2d_ii_100c",
+    "brand": "Hasselblad",
+    "model": "Hasselblad X2D II 100C",
+    "image": "hasselblad_x2d_ii_100c.png",
+    "width": 1600,
+    "height": 1228,
+    "screen_quad": [
+      [
+        139.02,
+        400.93
+      ],
+      [
+        942.13,
+        400.93
+      ],
+      [
+        942.13,
+        1004.19
+      ],
+      [
+        139.02,
+        1004.19
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "HASSELBLAD"
+      ],
+      "model_patterns": [
+        "X2D II 100C"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "x2d2"
+  },
+  {
+    "slug": "hasselblad_cfv_100c",
+    "brand": "Hasselblad",
+    "model": "Hasselblad CFV 100C",
+    "image": "hasselblad_cfv_100c.png",
+    "width": 1600,
+    "height": 1431,
+    "screen_quad": [
+      [
+        302.0,
+        362.54
+      ],
+      [
+        1272.27,
+        362.54
+      ],
+      [
+        1272.27,
+        1087.53
+      ],
+      [
+        302.0,
+        1087.53
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "HASSELBLAD"
+      ],
+      "model_patterns": [
+        "CFV 100C"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "cfv100c"
+  },
+  {
+    "slug": "leica_q2",
+    "brand": "Leica",
+    "model": "Leica Q2",
+    "image": "leica_q2.png",
+    "width": 927,
+    "height": 557,
+    "screen_quad": [
+      [
+        169.0,
+        169.0
+      ],
+      [
+        645.0,
+        169.0
+      ],
+      [
+        645.0,
+        491.0
+      ],
+      [
+        169.0,
+        491.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "LEICA"
+      ],
+      "model_patterns": [
+        "LEICA Q2"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "q2"
+  },
+  {
+    "slug": "leica_q3",
+    "brand": "Leica",
+    "model": "Leica Q3",
+    "image": "leica_q3.png",
+    "width": 1600,
+    "height": 940,
+    "screen_quad": [
+      [
+        238.26,
+        344.79
+      ],
+      [
+        958.84,
+        344.79
+      ],
+      [
+        958.84,
+        827.12
+      ],
+      [
+        238.26,
+        827.12
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "LEICA"
+      ],
+      "model_patterns": [
+        "LEICA Q3",
+        "LEICA Q3 43"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "q3"
+  },
+  {
+    "slug": "leica_sl2",
+    "brand": "Leica",
+    "model": "Leica SL2",
+    "image": "leica_sl2.png",
+    "width": 990,
+    "height": 696,
+    "screen_quad": [
+      [
+        222.0,
+        314.0
+      ],
+      [
+        652.0,
+        314.0
+      ],
+      [
+        652.0,
+        612.0
+      ],
+      [
+        222.0,
+        612.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "LEICA"
+      ],
+      "model_patterns": [
+        "LEICA SL2"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "sl2"
+  },
+  {
+    "slug": "leica_sl3",
+    "brand": "Leica",
+    "model": "Leica SL3",
+    "image": "leica_sl3.png",
+    "width": 1557,
+    "height": 1127,
+    "screen_quad": [
+      [
+        216.0,
+        562.0
+      ],
+      [
+        919.0,
+        562.0
+      ],
+      [
+        919.0,
+        1032.0
+      ],
+      [
+        216.0,
+        1032.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "LEICA"
+      ],
+      "model_patterns": [
+        "LEICA SL3"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "sl3"
+  },
+  {
+    "slug": "leica_dlux_8",
+    "brand": "Leica",
+    "model": "Leica D-LUX 8",
+    "image": "leica_dlux_8.png",
+    "width": 1600,
+    "height": 867,
+    "screen_quad": [
+      [
+        320.59,
+        271.42
+      ],
+      [
+        1102.4,
+        271.42
+      ],
+      [
+        1102.4,
+        798.52
+      ],
+      [
+        320.59,
+        798.52
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "LEICA"
+      ],
+      "model_patterns": [
+        "LEICA D-LUX 8"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "d-lux8"
+  },
+  {
+    "slug": "panasonic_s1_ii",
+    "brand": "Panasonic",
+    "model": "Panasonic S1 II",
+    "image": "panasonic_s1_ii.png",
+    "width": 1474,
+    "height": 1115,
+    "screen_quad": [
+      [
+        240.0,
+        587.0
+      ],
+      [
+        924.0,
+        587.0
+      ],
+      [
+        924.0,
+        1045.0
+      ],
+      [
+        240.0,
+        1045.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "PANASONIC"
+      ],
+      "model_patterns": [
+        "DC-S1M2"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "s1m2"
+  },
+  {
+    "slug": "panasonic_s1r_ii",
+    "brand": "Panasonic",
+    "model": "Panasonic S1R II",
+    "image": "panasonic_s1r_ii.png",
+    "width": 1500,
+    "height": 1123,
+    "screen_quad": [
+      [
+        246.0,
+        600.0
+      ],
+      [
+        941.0,
+        600.0
+      ],
+      [
+        941.0,
+        1065.0
+      ],
+      [
+        246.0,
+        1065.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "PANASONIC"
+      ],
+      "model_patterns": [
+        "DC-S1RM2"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "s1r2"
+  },
+  {
+    "slug": "panasonic_s9",
+    "brand": "Panasonic",
+    "model": "Panasonic S9",
+    "image": "panasonic_s9.png",
+    "width": 1500,
+    "height": 851,
+    "screen_quad": [
+      [
+        258.0,
+        294.0
+      ],
+      [
+        981.0,
+        294.0
+      ],
+      [
+        981.0,
+        778.0
+      ],
+      [
+        258.0,
+        778.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "PANASONIC"
+      ],
+      "model_patterns": [
+        "DC-S9"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "s9"
+  },
+  {
+    "slug": "ricoh_gr_ii",
+    "brand": "Ricoh",
+    "model": "Ricoh GR II",
+    "image": "ricoh_gr_ii.png",
+    "width": 1024,
+    "height": 562,
+    "screen_quad": [
+      [
+        55.0,
+        115.0
+      ],
+      [
+        587.0,
+        115.0
+      ],
+      [
+        589.0,
+        516.0
+      ],
+      [
+        57.0,
+        516.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "RICOH"
+      ],
+      "model_patterns": [
+        "RICOH GR II"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "gr2"
+  },
+  {
+    "slug": "ricoh_gr_iii",
+    "brand": "Ricoh",
+    "model": "Ricoh GR III",
+    "image": "ricoh_gr_iii.png",
+    "width": 1600,
+    "height": 949,
+    "screen_quad": [
+      [
+        115.23,
+        272.65
+      ],
+      [
+        1022.29,
+        272.65
+      ],
+      [
+        1022.29,
+        846.66
+      ],
+      [
+        115.23,
+        846.66
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "RICOH"
+      ],
+      "model_patterns": [
+        "RICOH GR III"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "gr3"
+  },
+  {
+    "slug": "ricoh_gr_iii_x",
+    "brand": "Ricoh",
+    "model": "Ricoh GR IIIx",
+    "image": "ricoh_gr_iii_x.png",
+    "width": 1600,
+    "height": 949,
+    "screen_quad": [
+      [
+        115.23,
+        272.65
+      ],
+      [
+        1022.29,
+        272.65
+      ],
+      [
+        1022.29,
+        846.66
+      ],
+      [
+        115.23,
+        846.66
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "RICOH"
+      ],
+      "model_patterns": [
+        "RICOH GR IIIX"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "gr3x"
+  },
+  {
+    "slug": "ricoh_gr_iii_hdf",
+    "brand": "Ricoh",
+    "model": "Ricoh GR III HDF",
+    "image": "ricoh_gr_iii_hdf.png",
+    "width": 1600,
+    "height": 951,
+    "screen_quad": [
+      [
+        103.53,
+        265.16
+      ],
+      [
+        1036.04,
+        265.16
+      ],
+      [
+        1027.35,
+        860.1
+      ],
+      [
+        107.51,
+        860.1
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "RICOH"
+      ],
+      "model_patterns": [
+        "RICOH GR III HDF"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "gr3-hdf"
+  },
+  {
+    "slug": "ricoh_gr_iv",
+    "brand": "Ricoh",
+    "model": "Ricoh GR IV",
+    "image": "ricoh_gr_iv.png",
+    "width": 1600,
+    "height": 935,
+    "screen_quad": [
+      [
+        90.46,
+        249.59
+      ],
+      [
+        1021.96,
+        249.84
+      ],
+      [
+        1013.15,
+        847.19
+      ],
+      [
+        85.99,
+        845.76
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "RICOH"
+      ],
+      "model_patterns": [
+        "RICOH GR IV"
+      ]
+    },
+    "source": "FotoFrame",
+    "source_slug": "gr4"
+  },
+  {
+    "slug": "lego",
+    "brand": "LEGO",
+    "model": "LEGO Camera",
+    "image": "lego.png",
+    "width": 929,
+    "height": 697,
+    "screen_quad": [
+      [
+        259.0,
+        355.0
+      ],
+      [
+        597.0,
+        355.0
+      ],
+      [
+        597.0,
+        612.0
+      ],
+      [
+        259.0,
+        612.0
+      ]
+    ],
+    "screen_radius": 0.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [],
+      "model_patterns": []
+    },
+    "source": "see-through-camera",
+    "source_slug": "lego"
+  }
+]

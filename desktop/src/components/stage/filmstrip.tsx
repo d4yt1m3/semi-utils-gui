@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getThumbnail, toAssetUrl } from "@/lib/tauri";
 import type { PhotoEntry } from "@/lib/types";
+import { filterPhotos, type PhotoFilter } from "@/lib/studio-filters";
 import { cn } from "@/lib/utils";
 
 /** Lazily loads the thumbnail of a photo when it scrolls into view. */
@@ -83,6 +84,7 @@ export interface FilmstripProps {
   onToggleSelect: (path: string) => void;
   onReveal: (path: string) => void;
   onRemove: (path: string) => void;
+  onRemoveSelected: () => void;
   onSelectAll: () => void;
   onInvert: () => void;
   onClear: () => void;
@@ -101,16 +103,19 @@ export function Filmstrip({
   onToggleSelect,
   onReveal,
   onRemove,
+  onRemoveSelected,
   onSelectAll,
   onInvert,
   onClear,
 }: FilmstripProps) {
+  const [filter, setFilter] = React.useState<PhotoFilter>("all");
+  const visiblePhotos = filterPhotos(photos, filter, selected, exported, overridden);
   const selectedCount = selected.size;
 
   return (
     <section className="flex h-36 shrink-0 flex-col border-t border-studio-hairline bg-studio-panel">
       {/* Compact toolbar */}
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-studio-hairline px-3">
+      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b border-studio-hairline px-3">
         <span className="shrink-0 text-[11px] text-muted-foreground">
           已导入 <span className="font-medium text-foreground">{totalCount}</span> 张
           <span className="mx-1.5 text-studio-hairline">·</span>
@@ -121,12 +126,24 @@ export function Filmstrip({
         <div className="relative ml-2 w-52">
           <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
+            aria-label="搜索照片文件名"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder="搜索文件名…"
             className="h-7 border-studio-hairline bg-studio-raised pl-7 text-xs"
           />
         </div>
+
+        <select aria-label="照片筛选" value={filter}
+          onChange={(event) => setFilter(event.target.value as PhotoFilter)}
+          className="h-7 rounded-md border border-studio-hairline bg-studio-raised px-1 text-xs">
+          <option value="all">全部照片</option>
+          <option value="selected">已选中</option>
+          <option value="unselected">未选中</option>
+          <option value="exported">已导出</option>
+          <option value="overridden">有单图覆写</option>
+        </select>
+        <span role="status" className="text-[11px] text-muted-foreground">显示 {visiblePhotos.length} 张</span>
 
         <div className="ml-auto flex items-center gap-1">
           <Button
@@ -158,14 +175,27 @@ export function Filmstrip({
       </div>
 
       {/* The strip itself */}
-      <div className="scrollbar-thin min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-3 py-1.5">
-        {photos.length === 0 ? (
+      <div role="group" aria-label="照片缩略图" tabIndex={0}
+        aria-keyshortcuts="Control+A Meta+A Delete"
+        onKeyDown={(event) => {
+          if (event.defaultPrevented || event.altKey || event.shiftKey) return;
+          if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+            event.preventDefault();
+            onSelectAll();
+          } else if (!event.ctrlKey && !event.metaKey && event.key === "Delete") {
+            event.preventDefault();
+            event.currentTarget.focus();
+            onRemoveSelected();
+          }
+        }}
+        className="scrollbar-thin min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-3 py-1.5 focus-visible:outline-ring">
+        {visiblePhotos.length === 0 ? (
           <div className="flex h-full items-center justify-center text-[11px] text-muted-foreground">
             {totalCount === 0 ? "还没有导入照片" : "没有匹配的照片"}
           </div>
         ) : (
           <div className="flex h-full items-stretch gap-2">
-            {photos.map((photo, index) => (
+            {visiblePhotos.map((photo, index) => (
               <FilmstripCard
                 key={photo.path}
                 photo={photo}

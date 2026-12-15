@@ -1,0 +1,14 @@
+[
+  {
+    "processor_name": "camera_body",
+    "body": "",
+    "photo_fit": "cover",
+    "background": "#F4F2ED",
+    "padding": 6,
+    "aspect": "4:5",
+    "caption": "{model}{% if exif.FocalLengthIn35mmFormat or exif.FocalLength %} · {{ (exif.FocalLengthIn35mmFormat or exif.FocalLength) | string }}mm{% endif %}{% if exif.FNumber %} · f/{{ exif.FNumber }}{% endif %}{% if exif.ExposureTime %} · {{ exif.ExposureTime }}s{% endif %}{% if exif.ISO %} · ISO {{ exif.ISO }}{% endif %}",
+    "caption_height": 2.2,
+    "caption_color": "#8A8580",
+    "caption_font": "AlibabaPuHuiTi-2-45-Light.otf"
+  }
+]

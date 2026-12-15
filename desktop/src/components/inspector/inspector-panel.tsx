@@ -118,6 +118,43 @@ export function InspectorPanel({
   const styleSchema = getStyleSchema(activeTemplate);
   const isPostcard = activeTemplate === POSTCARD_TEMPLATE;
   const [tab, setTab] = React.useState<InspectorTab>("style");
+  const searchRequested = React.useRef(false);
+  const panelRef = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    const focusSearch = () => {
+      const input = panelRef.current?.querySelector<HTMLInputElement>("#studio-template-search");
+      if (input) {
+        input.focus();
+        searchRequested.current = false;
+      }
+    };
+
+    if (tab === "style" && searchRequested.current) focusSearch();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+        document.querySelector('[role="dialog"][data-state="open"]')) return;
+      const target = event.target;
+      const modifier = event.ctrlKey || event.metaKey;
+      if (modifier) {
+        const next = ({ "1": "style", "2": "export", "3": "info" } as const)[event.key as "1" | "2" | "3"];
+        if (next) {
+          event.preventDefault();
+          searchRequested.current = false;
+          setTab(next);
+          panelRef.current?.querySelector<HTMLButtonElement>(`[data-inspector-tab="${next}"]`)?.focus();
+        }
+      } else if (event.key === "/" && !(target instanceof HTMLElement &&
+        (target.isContentEditable || target.closest("input, select, textarea")))) {
+        event.preventDefault();
+        searchRequested.current = true;
+        if (tab === "style") focusSearch();
+        else setTab("style");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [tab]);
   const [sourceOpen, setSourceOpen] = React.useState(false);
   const [promptMode, setPromptMode] = React.useState<"new" | "saveAs" | null>(
     null,
@@ -130,7 +167,7 @@ export function InspectorPanel({
   };
 
   return (
-    <aside className="flex w-[340px] shrink-0 flex-col border-l border-studio-hairline bg-studio-panel">
+    <aside ref={panelRef} aria-label="检查器" className="flex w-[340px] shrink-0 flex-col border-l border-studio-hairline bg-studio-panel">
       {/* Segmented tabs */}
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-studio-hairline px-2">
         {(
@@ -139,10 +176,13 @@ export function InspectorPanel({
             { id: "export", label: "导出" },
             { id: "info", label: "信息" },
           ] as const
-        ).map((item) => (
+        ).map((item, index) => (
           <button
             key={item.id}
             type="button"
+            data-inspector-tab={item.id}
+            aria-pressed={tab === item.id}
+            aria-keyshortcuts={`Control+${index + 1} Meta+${index + 1}`}
             onClick={() => setTab(item.id)}
             className={cn(
               "h-8 flex-1 rounded-md text-xs font-medium transition-colors",

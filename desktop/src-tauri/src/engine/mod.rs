@@ -287,6 +287,7 @@ impl Engine {
             Some(preview.height),
         );
         self.apply_signature(&mut nodes, style_overrides);
+        inject_exif(&mut nodes, &exif);
 
         let output = start_process(
             nodes,
@@ -1080,6 +1081,26 @@ fn image_size(path: &Path) -> Option<(u32, u32)> {
     }
 }
 
+/// Adds the EXIF data to every node, the way `start_process` does for a file.
+///
+/// `render_preview` renders the preview out of an in-memory buffer (there is
+/// no input path), therefore the nodes would otherwise carry no `exif` and a
+/// filter that reads it (the `camera_body` auto match) would see an empty map.
+fn inject_exif(nodes: &mut [Json], exif: &exif::ExifData) {
+    let exif = Json::Object(
+        exif.iter()
+            .map(|(key, value)| (key.clone(), Json::String(value.clone())))
+            .collect(),
+    );
+    for node in nodes.iter_mut() {
+        if let Some(object) = node.as_object_mut() {
+            object
+                .entry("exif".to_string())
+                .or_insert_with(|| exif.clone());
+        }
+    }
+}
+
 /// Renders an image with a template (used by the tests).
 pub fn render_template(
     resources: &Resources,
@@ -1126,5 +1147,19 @@ mod tests {
             PathBuf::from("a.jpg")
         );
         assert_eq!(relative_output_path(source, None), PathBuf::from("a.jpg"));
+    }
+
+    #[test]
+    fn injects_the_exif_into_every_node() {
+        let mut nodes = vec![
+            serde_json::json!({"processor_name": "rich_text"}),
+            serde_json::json!({"processor_name": "camera_body", "exif": {"Make": "CANON"}}),
+        ];
+        let mut exif = exif::ExifData::new();
+        exif.insert("Make".to_string(), "NIKON CORPORATION".to_string());
+        inject_exif(&mut nodes, &exif);
+        assert_eq!(nodes[0]["exif"]["Make"], "NIKON CORPORATION");
+        // A node that carries its own EXIF keeps it.
+        assert_eq!(nodes[1]["exif"]["Make"], "CANON");
     }
 }

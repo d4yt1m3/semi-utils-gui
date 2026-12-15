@@ -11,6 +11,14 @@ const g = globalThis as unknown as Record<string, unknown>;
 if (typeof g.window !== "undefined" && typeof g.document !== "undefined") {
   const win = g.window as unknown as Record<string, unknown>;
 
+  // Node's Web Storage can shadow the jsdom storage in Vitest workers.
+  const dom = g.jsdom as { window: Window } | undefined;
+  if (dom) {
+    for (const key of ["localStorage", "sessionStorage"] as const) {
+      Object.defineProperty(globalThis, key, { configurable: true, value: dom.window[key] });
+    }
+  }
+
   // Radix (and therefore the floating-ui popper) observes its anchor element.
   if (typeof g.ResizeObserver === "undefined") {
     class ResizeObserverStub {

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { readPreference, writePreference } from "@/lib/studio-preferences";
 
 import { Camera, FolderPlus, ImagePlus, Loader2, TriangleAlert } from "lucide-react";
 
@@ -93,6 +94,10 @@ export function PreviewCanvas({
       y: Math.round((centerY - base.top) * 10) / 10,
     };
   };
+
+  const [showShortcuts, setShowShortcuts] = React.useState(
+    () => !readPreference("semi-utils-studio-onboarding").includes("shortcuts"),
+  );
 
   return (
     <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-studio-canvas">
@@ -217,9 +222,9 @@ export function PreviewCanvas({
               <ImagePlus className="size-6" />
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-base font-semibold">拖拽照片或文件夹到此处开始</h2>
+              <h2 className="text-base font-semibold">将照片或文件夹拖到这里</h2>
               <p className="text-balance text-xs leading-relaxed text-muted-foreground">
-                支持 JPEG · PNG · HEIC，实时预览水印效果并一键批量导出
+                也可以点击下方按钮导入。支持 JPEG、PNG 和 HEIC。
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -237,6 +242,18 @@ export function PreviewCanvas({
                 导入文件夹
               </Button>
             </div>
+            {showShortcuts && (
+              <div role="group" aria-label="首次使用快捷键"
+                className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-studio-hairline pt-3 text-xs text-muted-foreground">
+                <span>按住 <kbd>Space</kbd> 对比原图</span>
+                <span><kbd>←</kbd> <kbd>→</kbd> 切换照片</span>
+                <Button size="sm" variant="ghost" aria-label="关闭首次使用快捷键提示"
+                  onClick={() => {
+                    setShowShortcuts(false);
+                    writePreference("semi-utils-studio-onboarding", ["shortcuts"]);
+                  }}>知道了</Button>
+              </div>
+            )}
           </div>
         </div>
       )}

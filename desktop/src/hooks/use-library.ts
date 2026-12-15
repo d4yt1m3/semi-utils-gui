@@ -26,6 +26,7 @@ export interface UseLibraryResult extends LibraryState {
   importFolder: () => Promise<void>;
   importPaths: (paths: string[]) => Promise<void>;
   removePhoto: (path: string) => void;
+  removeSelected: () => void;
   toggleSelect: (path: string) => void;
   setActiveIndex: (index: number) => void;
   stepActive: (delta: number) => void;
@@ -139,25 +140,18 @@ export function useLibrary(suffixes?: string): UseLibraryResult {
     );
   }, [photos.length]);
 
-  const removePhoto = React.useCallback((path: string) => {
-    setPhotos((prev) => {
-      const index = prev.findIndex((photo) => photo.path === path);
-      if (index === -1) return prev;
-      const next = prev.filter((photo) => photo.path !== path);
-      setActiveIndexState((current) => {
-        if (current === index) return Math.min(index, next.length - 1);
-        if (current > index) return current - 1;
-        return current;
-      });
-      return next;
-    });
-    setSelected((prev) => {
-      if (!prev.has(path)) return prev;
-      const next = new Set(prev);
-      next.delete(path);
-      return next;
-    });
-  }, []);
+  const removePhotos = (paths: ReadonlySet<string>) => {
+    if (paths.size === 0) return;
+    const remaining = photos.filter((photo) => !paths.has(photo.path));
+    const beforeActive = photos.slice(0, activeIndex)
+      .filter((photo) => !paths.has(photo.path)).length;
+    setPhotos(remaining);
+    setActiveIndexState(Math.max(0, Math.min(beforeActive, remaining.length - 1)));
+    setSelected((prev) => new Set([...prev].filter((path) => !paths.has(path))));
+  };
+
+  const removePhoto = (path: string) => removePhotos(new Set([path]));
+  const removeSelected = () => removePhotos(selected);
 
   const toggleSelect = React.useCallback((path: string) => {
     setSelected((prev) => {
@@ -240,6 +234,7 @@ export function useLibrary(suffixes?: string): UseLibraryResult {
     importFolder,
     importPaths,
     removePhoto,
+    removeSelected,
     toggleSelect,
     setActiveIndex,
     stepActive,

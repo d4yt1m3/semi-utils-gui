@@ -407,7 +407,7 @@ mod tests {
             .expect("folder missing");
         assert!(!folder.is_file);
         assert_eq!(folder.children.as_ref().unwrap().len(), 1);
-        assert!(folder.value.starts_with('/'));
+        assert!(std::path::Path::new(&folder.value).is_absolute());
 
         let file = tree.iter().find(|node| node.label == "a.jpg").unwrap();
         assert!(file.is_file);

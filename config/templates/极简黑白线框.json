@@ -1,0 +1,74 @@
+[
+  {
+    "processor_name": "monochrome",
+    "mode": "luma",
+    "amount": 1.0
+  },
+  {
+    "processor_name": "vignette",
+    "amount": 0.06,
+    "radius": 1.0
+  },
+  {
+    "processor_name": "margin",
+    "color": "#D0D0CC",
+    "top_margin": 2,
+    "right_margin": 2,
+    "bottom_margin": 2,
+    "left_margin": 2
+  },
+  {
+    "processor_name": "margin",
+    "color": "#FFFFFF",
+    "top_margin": "{{ [[vh(9), vw(9)] | min, 1] | max }}",
+    "right_margin": "{{ [[vh(10), vw(10)] | min, 1] | max }}",
+    "bottom_margin": "{{ [[vh(13), vw(13)] | min, 1] | max }}",
+    "left_margin": "{{ [[vh(10), vw(10)] | min, 1] | max }}"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "f/{{ exif.AperatureValue or exif.FNumber | default('2.8') }}   ISO {{ exif.ISO | default('400') }}",
+    "color": "#5F5F5F",
+    "height": "{{ [[vh(1.2), vw(1.2)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "Roboto-Light.ttf"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      4,
+      5
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "right",
+    "offsets": "{{ [[0,0], [[vh(10), vw(10)] | min, [vh(4.4), vw(4.4)] | min]] }}"
+  },
+  {
+    "processor_name": "multi_rich_text",
+    "text_segments": [
+      {
+        "text": "SONY",
+        "color": "#6A6A66",
+        "font_path": "Roboto-Regular.ttf"
+      },
+      {
+        "text": "α7 IV",
+        "color": "#6A6A66",
+        "font_path": "Roboto-Regular.ttf"
+      }
+    ],
+    "text_spacing": "{{ [[vh(1.0), vw(1.0)] | min, 1] | max }}",
+    "text_alignment": "left",
+    "height": "{{ [[vh(1.15), vw(1.15)] | min, 1] | max }}"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      6,
+      7
+    ],
+    "vertical_alignment": "top",
+    "horizontal_alignment": "left",
+    "offsets": "{{ [[0,0], [[vh(-10), vw(-10)] | max, [vh(-3.4), vw(-3.4)] | max]] }}"
+  }
+]

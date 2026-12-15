@@ -35,6 +35,7 @@ const CUSTOM = ["我的模板A", "我的模板B"];
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
 });
 
 function renderGallery(
@@ -74,7 +75,8 @@ describe("the categories of the gallery", () => {
     renderGallery();
 
     const tabs = screen.getAllByRole("tab");
-    expect(tabs).toHaveLength(TEMPLATE_CATEGORIES.length);
+    expect(tabs).toHaveLength(TEMPLATE_CATEGORIES.length + 1);
+    expect(tabs[0].textContent).toBe("收藏 (0)");
     for (const category of TEMPLATE_CATEGORIES) {
       expect(tab(category.label)).toBeTruthy();
     }
@@ -244,7 +246,31 @@ describe("the keyboard navigation of the tab bar", () => {
     expect(tab("自定义").getAttribute("aria-selected")).toBe("true");
 
     fireEvent.keyDown(tab("自定义"), { key: "Home" });
-    expect(tab("背景模糊").getAttribute("aria-selected")).toBe("true");
+    expect(tab("收藏 (0)").getAttribute("aria-selected")).toBe("true");
+  });
+});
+
+describe("template search and favorites", () => {
+  it("searches across categories and restores the previous category on clear", () => {
+    renderGallery();
+    const search = screen.getByRole("searchbox", { name: "搜索模板" });
+    fireEvent.change(search, { target: { value: "参数" } });
+    expect(card("右下角参数")).toBeTruthy();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(tab("Logo 水印").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("persists favorites and does not select a template when starring", () => {
+    const { onSelect, view } = renderGallery();
+    fireEvent.click(screen.getByRole("button", { name: "收藏模板 标准水印" }));
+    expect(onSelect).not.toHaveBeenCalled();
+    view.unmount();
+    renderGallery();
+    fireEvent.click(tab("收藏 (1)"));
+    expect(card("标准水印")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "收藏模板 标准水印" }));
+    expect(tab("收藏 (0)")).toBeTruthy();
   });
 });
 
