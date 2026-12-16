@@ -2,7 +2,7 @@ import * as React from "react";
 import {
   Aperture,
   Check,
-  CloudDownload,
+  Download,
   FolderOpen,
   FolderPlus,
   Images,
@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 
 import { Settings } from "@/components/settings";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { AutoSaveStatus } from "@/hooks/use-config";
@@ -119,18 +118,10 @@ export function TopToolbar({
         <div className="flex size-7 items-center justify-center rounded-md bg-primary/15 text-primary ring-1 ring-inset ring-primary/30">
           <Aperture className="size-4" />
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="hidden items-center gap-1.5 xl:flex">
           <span className="text-[13px] font-semibold tracking-tight">
             Semi-Utils Pro
           </span>
-          {appVersion ? (
-            <Badge
-              variant="muted"
-              className="h-5 border border-studio-hairline px-1.5 text-[10px] font-normal text-muted-foreground"
-            >
-              v{appVersion}
-            </Badge>
-          ) : null}
         </div>
         <div className="mx-1 h-5 w-px bg-studio-hairline" />
         <Button
@@ -191,7 +182,7 @@ export function TopToolbar({
                   }}
                 >
                   <ScanEye className="size-3.5" />
-                  按住对比原图
+                  按住看原图
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom">
@@ -201,17 +192,13 @@ export function TopToolbar({
             <Button
               variant="ghost"
               size="sm"
-              className="h-8 px-2.5 text-xs tabular-nums"
+              className="h-8 w-24 px-2 text-xs tabular-nums"
               onClick={onToggleZoom}
             >
-              {zoomActual ? "100%" : "适配"}
+              {zoomActual ? "适应窗口" : "放大至 100%"}
             </Button>
           </>
-        ) : (
-          <span className="truncate text-[11px] text-muted-foreground">
-            导入照片后即可实时预览水印效果
-          </span>
-        )}
+        ) : null}
       </div>
 
       {/* Right — output, theme and the primary action */}
@@ -223,15 +210,16 @@ export function TopToolbar({
               variant="ghost"
               size="sm"
               onClick={onRevealOutput}
-              className="h-8 max-w-[220px] gap-1.5 px-2.5 text-xs"
+              aria-label={outputFolder.trim() ? "打开输出目录" : "选择输出目录"}
+              className="h-8 max-w-36 gap-1.5 px-2 text-xs"
             >
               <FolderOpen className="size-3.5" />
-              <span className="max-w-[160px] truncate">
-                {outputFolder || "输出目录"}
+              <span className="hidden truncate xl:inline">
+                {outputFolder.trim().split(/[\\/]/).filter(Boolean).pop() || "输出目录"}
               </span>
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="bottom">在文件管理器中打开输出目录</TooltipContent>
+          <TooltipContent side="bottom">{outputFolder.trim() ? "打开 " + outputFolder : "选择输出目录"}</TooltipContent>
         </Tooltip>
         <Settings version={appVersion} busy={exporting || saveStatus === "saving" || saveStatus === "error"} />
         <Button
@@ -243,9 +231,9 @@ export function TopToolbar({
           {exporting ? (
             <Loader2 className="size-3.5 animate-spin" />
           ) : (
-            <CloudDownload className="size-3.5" />
+            <Download className="size-3.5" />
           )}
-          批量导出 ({exportCount})
+          {exporting ? "导出中" : `导出 ${exportCount} 张`}
         </Button>
       </div>
     </header>

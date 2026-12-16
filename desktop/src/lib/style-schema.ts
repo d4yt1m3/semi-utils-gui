@@ -1156,6 +1156,13 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
     ],
     visual: [
       {
+        id: "camera_model",
+        label: "相机机身",
+        type: "enum",
+        default: "auto",
+        options: ["auto", "Canon EOS 5D Mark IV", "Canon EOS R5 Mark II", "FUJIFILM X-T3", "Hasselblad CFV 100C", "Hasselblad X2D 100C", "Hasselblad X2D II 100C", "LEGO Camera", "Leica D-LUX 8", "Leica Q2", "Leica Q3", "Leica SL2", "Leica SL3", "Nikon D850", "Nikon Z 30", "Nikon Z 5", "Nikon Z 5 II", "Nikon Z 5 II C", "Nikon Z 50 II", "Nikon Z 6", "Nikon Z 6 II", "Nikon Z 6 III", "Nikon Z 7", "Nikon Z 7 II", "Nikon Z 8", "Nikon Z 9", "Nikon Z fc", "Nikon Zf", "Nikon ZR", "Panasonic S1 II", "Panasonic S1R II", "Panasonic S9", "Ricoh GR II", "Ricoh GR III", "Ricoh GR III HDF", "Ricoh GR IIIx", "Ricoh GR IV", "Sony A1 II", "Sony A6400", "Sony A6700", "Sony A7 III", "Sony A7 IV", "Sony A7 V", "Sony A7C II", "Sony A7R III", "Sony A7R IV", "Sony A7R V", "Sony RX1R II", "Sony RX1R III", "Sony ZV-E10"],
+      },
+      {
         id: "camera_background",
         label: "卡片底色",
         type: "color",
@@ -1190,6 +1197,13 @@ export const TEMPLATE_STYLE_SCHEMAS: Record<string, TemplateSettingsSchema> = {
       { id: "caption", label: "说明" },
     ],
     visual: [
+      {
+        id: "camera_model",
+        label: "相机机身",
+        type: "enum",
+        default: "auto",
+        options: ["auto", "Canon EOS 5D Mark IV", "Canon EOS R5 Mark II", "FUJIFILM X-T3", "Hasselblad CFV 100C", "Hasselblad X2D 100C", "Hasselblad X2D II 100C", "LEGO Camera", "Leica D-LUX 8", "Leica Q2", "Leica Q3", "Leica SL2", "Leica SL3", "Nikon D850", "Nikon Z 30", "Nikon Z 5", "Nikon Z 5 II", "Nikon Z 5 II C", "Nikon Z 50 II", "Nikon Z 6", "Nikon Z 6 II", "Nikon Z 6 III", "Nikon Z 7", "Nikon Z 7 II", "Nikon Z 8", "Nikon Z 9", "Nikon Z fc", "Nikon Zf", "Nikon ZR", "Panasonic S1 II", "Panasonic S1R II", "Panasonic S9", "Ricoh GR II", "Ricoh GR III", "Ricoh GR III HDF", "Ricoh GR IIIx", "Ricoh GR IV", "Sony A1 II", "Sony A6400", "Sony A6700", "Sony A7 III", "Sony A7 IV", "Sony A7 V", "Sony A7C II", "Sony A7R III", "Sony A7R IV", "Sony A7R V", "Sony RX1R II", "Sony RX1R III", "Sony ZV-E10"],
+      },
       {
         id: "camera_background",
         label: "卡片底色",

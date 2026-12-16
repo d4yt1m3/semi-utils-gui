@@ -185,14 +185,18 @@ export function useConfig() {
   /* Templates                                                         */
   /* ---------------------------------------------------------------- */
 
+  const selectionRequest = React.useRef(0);
   const selectTemplate = React.useCallback(
     async (name: string) => {
       if (!name) return false;
+      const request = ++selectionRequest.current;
       try {
         const content = await getTemplate(name);
+        if (request !== selectionRequest.current) return false;
         patch({ template_name: name, template: content });
         return true;
       } catch (e) {
+        if (request !== selectionRequest.current) return false;
         toast.error("载入模板失败", {
           description: e instanceof Error ? e.message : String(e),
         });

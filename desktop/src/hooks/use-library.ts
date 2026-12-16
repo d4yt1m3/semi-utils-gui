@@ -2,6 +2,7 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { expandImportPaths, pickFiles, pickFolder } from "@/lib/tauri";
+import { adjacentPhotoIndex, updateVisibleSelection, type SelectionAction } from "@/lib/studio-filters";
 import type { PhotoEntry } from "@/lib/types";
 
 const DEFAULT_SUFFIXES = ".jpeg,.jpg,.png,.heic";
@@ -26,13 +27,11 @@ export interface UseLibraryResult extends LibraryState {
   importFolder: () => Promise<void>;
   importPaths: (paths: string[]) => Promise<void>;
   removePhoto: (path: string) => void;
-  removeSelected: () => void;
+  removeSelected: (visible: PhotoEntry[]) => void;
   toggleSelect: (path: string) => void;
   setActiveIndex: (index: number) => void;
-  stepActive: (delta: number) => void;
-  selectAll: () => void;
-  invertSelection: () => void;
-  clearSelection: () => void;
+  stepActive: (delta: number, visible: PhotoEntry[]) => void;
+  selectVisible: (action: SelectionAction, visible: PhotoEntry[]) => void;
   setQuery: (query: string) => void;
   markExported: (paths: string[]) => void;
   clearExported: () => void;
@@ -151,7 +150,8 @@ export function useLibrary(suffixes?: string): UseLibraryResult {
   };
 
   const removePhoto = (path: string) => removePhotos(new Set([path]));
-  const removeSelected = () => removePhotos(selected);
+  const removeSelected = (visible: PhotoEntry[]) =>
+    removePhotos(new Set(visible.map(({ path }) => path).filter((path) => selected.has(path))));
 
   const toggleSelect = React.useCallback((path: string) => {
     setSelected((prev) => {
@@ -166,39 +166,13 @@ export function useLibrary(suffixes?: string): UseLibraryResult {
     setActiveIndexState(Math.max(0, index));
   }, []);
 
-  const stepActive = React.useCallback(
-    (delta: number) => {
-      setActiveIndexState((current) => {
-        const total = photos.length;
-        if (total === 0) return 0;
-        const next = current + delta;
-        if (next < 0) return total - 1;
-        if (next >= total) return 0;
-        return next;
-      });
-    },
-    [photos.length],
-  );
-
-  const selectAll = React.useCallback(() => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      for (const photo of photos) next.add(photo.path);
-      return next;
-    });
+  const stepActive = React.useCallback((delta: number, visible: PhotoEntry[]) => {
+    setActiveIndexState((current) => adjacentPhotoIndex(photos, visible, current, delta));
   }, [photos]);
 
-  const invertSelection = React.useCallback(() => {
-    setSelected((prev) => {
-      const next = new Set<string>();
-      for (const photo of photos) {
-        if (!prev.has(photo.path)) next.add(photo.path);
-      }
-      return next;
-    });
-  }, [photos]);
-
-  const clearSelection = React.useCallback(() => setSelected(new Set()), []);
+  const selectVisible = React.useCallback((action: SelectionAction, visible: PhotoEntry[]) => {
+    setSelected((prev) => updateVisibleSelection(prev, visible, action));
+  }, []);
 
   const markExported = React.useCallback((paths: string[]) => {
     setExported((prev) => {
@@ -238,9 +212,7 @@ export function useLibrary(suffixes?: string): UseLibraryResult {
     toggleSelect,
     setActiveIndex,
     stepActive,
-    selectAll,
-    invertSelection,
-    clearSelection,
+    selectVisible,
     setQuery,
     markExported,
     clearExported,

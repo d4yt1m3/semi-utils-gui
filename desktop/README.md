@@ -36,8 +36,8 @@ it is required by pnpm v12 to run esbuild's postinstall script.
 ┌──────────────────────────────────────────────────────────────────────┐
 │ Top toolbar (48px) — import · active photo · compare · export CTA    │
 ├───────────────────────────────────────────────┬──────────────────────┤
-│                                               │  Inspector (340px)   │
-│  Live watermark preview canvas                │  ┌ 样式 │ 导出 ┐     │
+│                                               │  Inspector          │
+│  Live watermark preview canvas                │  模板 调整 导出 信息 │
 │  · 正在渲染预览... indicator                  │  template gallery    │
 │  · 原图 / 水印效果 badge                      │  quick tweaks        │
 │  · floating EXIF pill                        │  template source     │
@@ -55,13 +55,15 @@ it is required by pnpm v12 to run esbuild's postinstall script.
   `保存中...` indicator. The watermark tweaks ("样式微调") and the per-template
   fine settings live in two versioned `localStorage` documents, so they
   survive a restart; a reset clears the stored entry right away.
-* Hold `Space` (or hold the **按住对比原图** button) to compare the original
+* Hold `Space` (or hold the **按住看原图** button) to compare the original
   photo with the rendered watermark. `←` / `→` step through the filmstrip.
 * Photos, folders and files can be dropped anywhere on the window — the native
   drag & drop overlay appears while dragging.
-* The 36 bundled templates are grouped into four gallery categories —
-  背景模糊 / Logo 水印 / 参数水印 / 边框与画幅 — plus a 自定义 category for
-  the templates the user creates.
+* The gallery shows nine presets under 内置, with 收藏 and 自定义 alongside.
+  Open 调整 to edit the selected template. The camera templates let you pick
+  a body manually or use automatic EXIF matching.
+* Selection actions and arrow navigation apply to the filtered filmstrip.
+  Export includes every checked photo, including checked photos outside the filter.
 
 ## Architecture
 
@@ -76,7 +78,7 @@ src/
     stage/filmstrip.tsx       lazy thumbnails, selection, search, hover actions
     stage/export-banner.tsx   batch progress banner with the 4 counters
     stage/drop-overlay.tsx    full-window drag & drop overlay
-    inspector/inspector-panel.tsx   segmented 样式 / 导出 tabs
+    inspector/inspector-panel.tsx   模板 / 调整 / 导出 / 信息 tabs
     inspector/template-gallery.tsx  visual template cards (2 columns)
     inspector/template-settings.tsx per-template fine settings (text / visual)
     inspector/style-tweaks.tsx     圆角 / 阴影 / 背景模糊 / 自定义文案 / EXIF

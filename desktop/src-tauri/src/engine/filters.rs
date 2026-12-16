@@ -1871,7 +1871,7 @@ pub fn camera_body(context: &mut PipelineContext, resources: &Resources) -> Resu
                 } else {
                     format!("照片的机型是 {model}")
                 };
-                format!("未识别到机型（{shown}），请手动指定 body 参数")
+                format!("未识别到机型（{shown}），请在「调整」中选择相机机身")
             })?
         }
     };

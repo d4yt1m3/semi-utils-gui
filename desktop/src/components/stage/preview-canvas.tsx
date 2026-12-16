@@ -14,6 +14,7 @@ export interface PreviewCanvasProps {
   rendering: boolean;
   comparing: boolean;
   zoomActual: boolean;
+  onToggleZoom: () => void;
   error: string | null;
   hasPhoto: boolean;
   /**
@@ -37,6 +38,7 @@ export function PreviewCanvas({
   rendering,
   comparing,
   zoomActual,
+  onToggleZoom,
   error,
   hasPhoto,
   signature,
@@ -104,14 +106,17 @@ export function PreviewCanvas({
       {hasPhoto ? (
         <>
           <div className="relative min-h-0 flex-1 overflow-auto [container-type:size]">
-            <div className="flex h-full w-full items-center justify-center p-6">
+            <div className={cn("flex items-center justify-center p-4",
+              zoomActual ? "size-max min-h-full min-w-full" : "size-full")}>
               {src ? (
                 <div className={cn("relative grid place-items-center", zoomActual ? "shrink-0" : "max-h-full max-w-full")}
-                  style={zoomActual ? undefined : { width: `min(100%, calc((100cqh - 48px) * ${photoRatio}))`, aspectRatio: photoRatio }}>
+                  style={zoomActual ? undefined : { width: `min(100%, calc((100cqh - 32px) * ${photoRatio}))`, aspectRatio: photoRatio }}>
                   <img
                     key={src}
                     src={src}
                     alt="预览"
+                    title="双击切换缩放"
+                    onDoubleClick={onToggleZoom}
                     draggable={false}
                     onLoad={(event) => {
                       const { naturalWidth, naturalHeight } = event.currentTarget;
@@ -119,7 +124,7 @@ export function PreviewCanvas({
                     }}
                     className={cn(
                       "block select-none rounded-sm shadow-2xl shadow-black/30 ring-1 ring-black/10",
-                      zoomActual ? "max-w-none" : "size-full object-contain",
+                      zoomActual ? "max-w-none cursor-zoom-out" : "size-full cursor-zoom-in object-contain",
                     )}
                   />
                   {signature && spec && !comparing && (
@@ -224,7 +229,7 @@ export function PreviewCanvas({
             <div className="space-y-1.5">
               <h2 className="text-base font-semibold">将照片或文件夹拖到这里</h2>
               <p className="text-balance text-xs leading-relaxed text-muted-foreground">
-                也可以点击下方按钮导入。支持 JPEG、PNG 和 HEIC。
+                JPEG · PNG · HEIC
               </p>
             </div>
             <div className="flex items-center gap-2">

@@ -17,3 +17,26 @@ export function filterPhotos<T extends { path: string }>(
     default: return photos;
   }
 }
+
+export type SelectionAction = "all" | "invert" | "clear";
+
+export function updateVisibleSelection(
+  selected: ReadonlySet<string>, visible: readonly { path: string }[], action: SelectionAction,
+) {
+  const next = new Set(selected);
+  for (const { path } of visible) {
+    if (action === "all" || (action === "invert" && !selected.has(path))) next.add(path);
+    else next.delete(path);
+  }
+  return next;
+}
+
+export function adjacentPhotoIndex(
+  photos: readonly { path: string }[], visible: readonly { path: string }[], current: number, delta: number,
+) {
+  if (!visible.length) return current;
+  const position = visible.findIndex(({ path }) => path === photos[current]?.path);
+  const target = position < 0 ? (delta < 0 ? visible.length - 1 : 0)
+    : (position + delta + visible.length) % visible.length;
+  return photos.findIndex(({ path }) => path === visible[target].path);
+}
