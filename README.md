@@ -43,7 +43,7 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
   导出时输出正反两张成对的明信片 JPEG。
 - **批量导出**：可设置输出目录、JPEG 质量、子采样与覆盖策略，导出过程显示
   进度并支持取消；结束后可展开失败 / 跳过明细并复制报告。
-- **Windows 自动更新**：应用启动时检查 GitHub Releases，Windows 构建支持
+- **应用更新**：默认手动检查更新，可在设置中开启启动时检查。Windows 支持
   在应用内直接下载并安装更新。
 - **深浅色主题**：默认深色工作室风格，主题选择会记住。
 
@@ -121,7 +121,7 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 | 前端 | React 19 · TypeScript · Vite 6 · Tailwind CSS v4 · shadcn/ui |
 | 图像引擎 | 纯 Rust：`image`、`zune-jpeg`、`fast_image_resize`、`ab_glyph`、`minijinja`、`fontdb`，位于 `desktop/src-tauri/src/engine`；`rayon` 并行 + `fast_image_resize` SIMD 缩放 |
 | 测试 | Vitest + Testing Library（前端）· `cargo test --release`（Rust） |
-| CI | GitHub Actions（`.github/workflows/ci.yml`：类型检查 → 前端测试 → 前端构建 → Rust 测试） |
+| CI | GitHub Actions 在 macOS 和 Windows 上分别执行类型检查、前端测试、前端构建和 Rust 测试 |
 
 ## 目录结构
 
@@ -189,11 +189,11 @@ pnpm dlx @tauri-apps/cli@2 dev    # 完整应用：Tauri 外壳 + Rust 引擎
 ```sh
 cd desktop
 pnpm typecheck                   # tsc --noEmit
-pnpm test                        # Vitest（11 个测试文件，126 个用例）
+pnpm test                        # 运行前端测试
 pnpm build                       # 类型检查 + 生产构建
 
 cd src-tauri
-cargo test --release             # 129 个单元测试和 54 个集成测试通过，1 个忽略
+cargo test --release             # 运行 Rust 单元测试和集成测试
 ```
 
 模板精调参数表由脚本生成，改动 `tools/gen_style_schema.py` 后需要重新生成并
