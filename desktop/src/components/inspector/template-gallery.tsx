@@ -16,19 +16,20 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   builtinTemplatePreview,
+  galleryTemplates,
   groupTemplatesByCategory,
-  POSTCARD_TEMPLATE,
-  TEMPLATE_CATEGORIES,
   templateAccent,
   templateCategory,
-  type TemplateCategoryId,
 } from "@/lib/templates";
 import { isSignatureKey } from "@/lib/signatures";
 import { cn } from "@/lib/utils";
 
 const FAVORITES_KEY = "semi-utils-template-favorites";
-const GALLERY_CATEGORIES = [{ id: "favorites", label: "收藏" } as const, ...TEMPLATE_CATEGORIES];
-type GalleryCategory = TemplateCategoryId | "favorites";
+type GalleryCategory = "builtin" | "favorites" | "custom";
+
+function gallerySection(name: string) {
+  return templateCategory(name) === "custom" ? "custom" : "builtin";
+}
 
 export interface TemplateGalleryProps {
   templates: string[];
@@ -43,7 +44,7 @@ export interface TemplateGalleryProps {
 }
 
 export function TemplateGallery({
-  templates,
+  templates: allTemplates,
   activeTemplate,
   labels,
   previews,
@@ -51,15 +52,23 @@ export function TemplateGallery({
   onDelete,
   onAddSignature,
 }: TemplateGalleryProps) {
+  const templates = React.useMemo(
+    () => galleryTemplates(allTemplates, activeTemplate),
+    [allTemplates, activeTemplate],
+  );
   const groups = React.useMemo(
     () => groupTemplatesByCategory(templates),
     [templates],
   );
 
+  const builtin = [...groups.logo, ...groups.blur, ...groups.params, ...groups.frame];
+  const categories = [
+    { id: "builtin", label: "内置" },
+    { id: "favorites", label: "收藏" },
+    { id: "custom", label: "自定义" },
+  ] as const;
   const [category, setCategory] = React.useState<GalleryCategory>(() =>
-    activeTemplate
-      ? templateCategory(activeTemplate)
-      : firstPopulatedCategory(groups),
+    activeTemplate ? gallerySection(activeTemplate) : "builtin",
   );
   const [pendingDelete, setPendingDelete] = React.useState<string | null>(null);
 
@@ -68,7 +77,7 @@ export function TemplateGallery({
   React.useEffect(() => writePreference(FAVORITES_KEY, favorites), [favorites]);
   const favoriteTemplates = templates.filter((name) => favorites.includes(name));
   const searching = query.trim().length > 0;
-  const categoryLabel = GALLERY_CATEGORIES.find((item) => item.id === category)?.label;
+  const categoryLabel = categories.find((item) => item.id === category)?.label;
 
   // Roving tab index — only the browsed category is in the tab order.
   const tabRefs = React.useRef<
@@ -81,11 +90,11 @@ export function TemplateGallery({
   };
 
   const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
-    const index = GALLERY_CATEGORIES.findIndex((item) => item.id === category);
+    const index = categories.findIndex((item) => item.id === category);
     const step = (delta: number) => {
       const next =
-        GALLERY_CATEGORIES[
-          (index + delta + GALLERY_CATEGORIES.length) % GALLERY_CATEGORIES.length
+        categories[
+          (index + delta + categories.length) % categories.length
         ];
       focusCategory(next.id);
     };
@@ -102,11 +111,11 @@ export function TemplateGallery({
         break;
       case "Home":
         event.preventDefault();
-        focusCategory(GALLERY_CATEGORIES[0].id);
+        focusCategory(categories[0].id);
         break;
       case "End":
         event.preventDefault();
-        focusCategory(GALLERY_CATEGORIES[GALLERY_CATEGORIES.length - 1].id);
+        focusCategory(categories[categories.length - 1].id);
         break;
       default:
         break;
@@ -127,16 +136,16 @@ export function TemplateGallery({
     if (firstLoad) {
       setCategory(
         activeTemplate
-          ? templateCategory(activeTemplate)
-          : firstPopulatedCategory(groups),
+          ? gallerySection(activeTemplate)
+          : builtin.length ? "builtin" : "custom",
       );
       return;
     }
 
     if (previous.activeTemplate !== activeTemplate && activeTemplate) {
-      setCategory((current) => current === "favorites" ? current : templateCategory(activeTemplate));
+      setCategory((current) => current === "favorites" ? current : gallerySection(activeTemplate));
     }
-  }, [templates, activeTemplate, groups]);
+  }, [templates, activeTemplate, builtin.length]);
 
   const confirmDelete = async () => {
     const name = pendingDelete;
@@ -145,9 +154,9 @@ export function TemplateGallery({
   };
 
   const visible = searching ? searchTemplates(templates, query, labels)
-    : category === "favorites" ? favoriteTemplates : groups[category];
+    : category === "favorites" ? favoriteTemplates : category === "builtin" ? builtin : groups.custom;
   const activeCategory = activeTemplate
-    ? templateCategory(activeTemplate)
+    ? gallerySection(activeTemplate)
     : null;
 
   if (templates.length === 0 && !onAddSignature) {
@@ -170,9 +179,9 @@ export function TemplateGallery({
       {!searching && <div
         role="tablist"
         aria-label="模板分类"
-        className="scrollbar-thin -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1"
+        className="flex gap-1 rounded-lg bg-background/60 p-1"
       >
-        {GALLERY_CATEGORIES.map((item) => {
+        {categories.map((item) => {
           const isBrowsing = item.id === category;
           const holdsActive = item.id === activeCategory;
           return (
@@ -190,9 +199,9 @@ export function TemplateGallery({
               onClick={() => setCategory(item.id)}
               onKeyDown={onTabKeyDown}
               className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                "flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors",
                 isBrowsing
-                  ? "border-transparent bg-primary text-primary-foreground"
+                  ? "bg-studio-raised text-foreground shadow-sm"
                   : "border-studio-hairline text-muted-foreground hover:border-muted-foreground/40 hover:text-foreground",
               )}
             >
@@ -215,9 +224,9 @@ export function TemplateGallery({
         aria-label={searching ? "模板搜索结果" : categoryLabel}
         className="mt-2.5 space-y-2"
       >
-        <div className="flex items-center justify-between">
+        {(searching || category === "custom") && <div className="flex items-center justify-between">
           <span role="status" className="text-[11px] font-medium text-muted-foreground">
-            {searching ? "搜索命中" : categoryLabel}
+            {searching ? "搜索结果" : categoryLabel}
             <span className="ml-1 tabular-nums text-muted-foreground/70">
               {visible.length}
             </span>
@@ -233,7 +242,7 @@ export function TemplateGallery({
               添加 PNG 签名
             </Button>
           ) : null}
-        </div>
+        </div>}
 
         {visible.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-studio-hairline px-4 py-6 text-center">
@@ -344,7 +353,7 @@ function TemplateCard({
         aria-label={label}
         className="block w-full cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
       >
-        <div className="relative aspect-[4/3] w-full overflow-hidden bg-black/10">
+        <div className="relative aspect-[16/10] w-full overflow-hidden bg-black/10">
           {preview ? (
             previewOverride ? (
               /* A signature is a transparent PNG — it needs a neutral backdrop
@@ -364,12 +373,7 @@ function TemplateCard({
                 /* The label below carries the accessible name. */
                 alt=""
                 loading="lazy"
-                className={cn(
-                  "size-full",
-                  name === "65比24全景留边" && "object-contain bg-neutral-900",
-                  name === POSTCARD_TEMPLATE && "object-contain bg-[#faf7ef]",
-                  name !== "65比24全景留边" && name !== POSTCARD_TEMPLATE && "object-cover",
-                )}
+                className="size-full bg-studio-canvas object-contain"
               />
             )
           ) : (
@@ -398,13 +402,13 @@ function TemplateCard({
           ) : null}
         </div>
 
-        <div className="truncate px-2 py-1.5 text-[11px] font-medium">{label}</div>
+        <div className="truncate py-2 pr-8 pl-2 text-xs font-medium" title={label}>{label}</div>
       </button>
 
       <Button type="button" size="icon-sm" variant="secondary"
         aria-label={`收藏模板 ${label}`} aria-pressed={favorite}
         onClick={onToggleFavorite}
-        className="absolute right-1.5 bottom-7 size-6 bg-black/70 text-white transition-colors">
+        className="absolute right-1 bottom-1 size-6 bg-transparent text-muted-foreground hover:text-foreground">
         <Star aria-hidden="true" className={cn("size-3", favorite && "fill-amber-400 text-amber-400")} />
       </Button>
       {!preview ? (
@@ -428,14 +432,4 @@ function TemplateCard({
       ) : null}
     </div>
   );
-}
-
-/** The category that holds at least one template, `自定义` as a fallback. */
-function firstPopulatedCategory(
-  groups: Record<TemplateCategoryId, string[]>,
-): TemplateCategoryId {
-  for (const item of TEMPLATE_CATEGORIES) {
-    if (groups[item.id].length > 0) return item.id;
-  }
-  return "custom";
 }

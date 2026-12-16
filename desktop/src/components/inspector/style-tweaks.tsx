@@ -127,6 +127,7 @@ export function StyleTweaks({
     : palette?.colors ?? [];
 
   const dirty = resetAvailable || (showCommonControls && (
+    overrides.rounded_radius_vh !== undefined ||
     overrides.enable_rounded_corner !== undefined ||
     overrides.enable_shadow !== undefined ||
     overrides.enable_blur_bg !== undefined ||
@@ -140,21 +141,21 @@ export function StyleTweaks({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          快速调整
+          调整范围
         </h3>
         <button
           type="button"
           onClick={onReset}
-          disabled={!dirty && !hasPhotoOverride}
+          disabled={!dirty}
           className={cn(
             "flex items-center gap-1 text-[11px] transition-colors",
-            dirty || hasPhotoOverride
+            dirty
               ? "text-muted-foreground hover:text-foreground"
               : "text-muted-foreground/40",
           )}
         >
           <RotateCcw className="size-3" />
-          {editScope === "photo" ? "清除单图覆写" : "重置"}
+          {editScope === "photo" ? "重置单图效果" : "重置效果"}
         </button>
       </div>
 
@@ -163,7 +164,7 @@ export function StyleTweaks({
         <div className="flex rounded-md border border-studio-hairline bg-background/50 p-0.5">
           <button
             type="button"
-            onClick={() => onEditScopeChange("global")}
+            aria-pressed={editScope === "global"} onClick={() => onEditScopeChange("global")}
             className={cn(
               "flex-1 rounded py-1 text-[11px] font-medium transition-colors",
               editScope === "global"
@@ -171,15 +172,15 @@ export function StyleTweaks({
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            整组全局
+            全部照片
           </button>
           <button
             type="button"
-            onClick={() => onEditScopeChange("photo")}
+            aria-pressed={editScope === "photo"} onClick={() => onEditScopeChange("photo")}
             className={cn(
               "flex flex-1 items-center justify-center gap-1.5 rounded py-1 text-[11px] font-medium transition-colors",
               editScope === "photo"
-                ? "bg-amber-500/20 text-amber-300 shadow-sm"
+                ? "bg-amber-500/20 text-amber-800 dark:text-amber-300 shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -191,6 +192,7 @@ export function StyleTweaks({
         </div>
       ) : null}
 
+      {children}
       {showCommonControls && <>
       <StyleGroup label="画幅与配色">
       {/* Non-cropping social aspect ratio */}
@@ -254,7 +256,7 @@ export function StyleTweaks({
               className={cn(
                 "flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
                 isPaletteLocked
-                  ? "bg-amber-500/20 text-amber-300 hover:bg-amber-500/30"
+                  ? "bg-amber-500/20 text-amber-800 dark:text-amber-300 hover:bg-amber-500/30"
                   : "bg-accent/70 text-foreground hover:bg-accent",
               )}
             >
@@ -345,7 +347,6 @@ export function StyleTweaks({
       </div>
       </StyleGroup>
       </>}
-      {children && <StyleGroup label="模板参数">{children}</StyleGroup>}
     </div>
   );
 }

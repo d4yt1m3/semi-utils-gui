@@ -20,6 +20,8 @@ const VISUAL_OPTION_LABELS: Record<string, string> = {
   circle: "圆形",
   bar: "条形",
   auto: "自动识别",
+  cover: "裁切填满",
+  contain: "完整显示",
   generic: "通用",
   nikon: "尼康",
   sony: "索尼",
@@ -35,9 +37,10 @@ let systemFontRequest: Promise<SystemFont[]> | undefined;
 const SELECT_CLASS = "h-8 w-full rounded-md border border-input bg-background px-2 text-xs";
 
 export function TemplateSettings({
-  schema, value, onChange, textContentOptions,
+  schema, value, onChange, textContentOptions, onReset,
 }: {
   schema: TemplateSettingsSchema;
+  onReset?: () => void;
   value: TemplateSettingsValue;
   onChange: (value: TemplateSettingsValue) => void;
   textContentOptions?: Partial<Record<TextContent, string>>;
@@ -62,48 +65,45 @@ export function TemplateSettings({
 
   return (
     <section aria-label="样式设置" className="flex flex-col gap-2 border-t border-studio-hairline pt-3">
-      <h4 className="text-xs font-medium">样式设置</h4>
+      <div className="flex items-center justify-between">
+        <h4 className="text-xs font-medium">模板参数</h4>
+        {onReset && <button type="button" className="text-xs text-muted-foreground hover:text-foreground"
+          onClick={onReset}>恢复模板默认值</button>}
+      </div>
       {schema.visual.length > 0 && (
-        <details className="group rounded-md border p-2.5"
-          open={schema.visual.some((control) => control.id === "blur_brand") || undefined}>
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium [&::-webkit-details-marker]:hidden">
-            <ChevronRight className="size-3 transition-transform group-open:rotate-90" />
-            外观
-          </summary>
-          <div className="mt-3 flex flex-col gap-2">
-            {schema.visual.map((control) => {
-              const selected = value.visual?.[control.id] ?? control.default;
-              const set = (next: boolean | number | string) =>
-                onChange({ ...value, visual: { ...value.visual, [control.id]: next } });
-              return (
-                <div key={control.id} className="flex items-center justify-between gap-3 text-xs">
-                  <label htmlFor={`visual-${control.id}`}>{control.label}</label>
-                  {control.type === "boolean" ? (
-                    <Switch id={`visual-${control.id}`} checked={selected === true} onCheckedChange={set} />
-                  ) : control.type === "number" ? (
-                    <Input id={`visual-${control.id}`} type="number" className="h-8 w-24"
-                      min={control.min} max={control.max} step={control.step ?? 1} value={String(selected)}
-                      onChange={(event) => {
-                        const next = event.currentTarget.valueAsNumber;
-                        if (Number.isFinite(next) && next >= control.min && next <= control.max) set(next);
-                      }} />
-                  ) : control.type === "enum" ? (
-                    <select id={`visual-${control.id}`} className={`${SELECT_CLASS} max-w-28`}
-                      value={String(selected)} onChange={(event) => set(event.target.value)}>
-                      {control.options.map((option) => (
-                        <option key={option} value={option}>{VISUAL_OPTION_LABELS[option] ?? option}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <Input id={`visual-${control.id}`} type="color" className="h-8 w-14 p-1"
-                      value={String(selected).slice(0, 7)}
-                      onChange={(event) => set(event.target.value + String(selected).slice(7))} />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </details>
+        <div className="flex flex-col gap-2 rounded-md border border-studio-hairline p-2.5">
+          {schema.visual.map((control) => {
+            const selected = value.visual?.[control.id] ?? control.default;
+            const set = (next: boolean | number | string) =>
+              onChange({ ...value, visual: { ...value.visual, [control.id]: next } });
+            return (
+              <div key={control.id} className="flex items-center justify-between gap-3 text-xs">
+                <label htmlFor={`visual-${control.id}`}>{control.label}</label>
+                {control.type === "boolean" ? (
+                  <Switch id={`visual-${control.id}`} checked={selected === true} onCheckedChange={set} />
+                ) : control.type === "number" ? (
+                  <Input id={`visual-${control.id}`} type="number" className="h-8 w-24"
+                    min={control.min} max={control.max} step={control.step ?? 1} value={String(selected)}
+                    onChange={(event) => {
+                      const next = event.currentTarget.valueAsNumber;
+                      if (Number.isFinite(next) && next >= control.min && next <= control.max) set(next);
+                    }} />
+                ) : control.type === "enum" ? (
+                  <select id={`visual-${control.id}`} className={`${SELECT_CLASS} max-w-[65%]`}
+                    value={String(selected)} onChange={(event) => set(event.target.value)}>
+                    {control.options.map((option) => (
+                      <option key={option} value={option}>{VISUAL_OPTION_LABELS[option] ?? option}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input id={`visual-${control.id}`} type="color" className="h-8 w-14 p-1"
+                    value={String(selected).slice(0, 7)}
+                    onChange={(event) => set(event.target.value + String(selected).slice(7))} />
+                )}
+              </div>
+            );
+          })}
+        </div>
       )}
       {schema.text.map(({ id, label }) => {
         const text = value.text?.[id] ?? {};

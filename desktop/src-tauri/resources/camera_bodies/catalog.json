@@ -1,5 +1,50 @@
 [
   {
+    "slug": "fujifilm_x_t3",
+    "brand": "Fujifilm",
+    "model": "FUJIFILM X-T3",
+    "image": "fujifilm_x_t3.png",
+    "width": 1536,
+    "height": 1024,
+    "screen_quad": [
+      [
+        258,
+        454
+      ],
+      [
+        942,
+        454
+      ],
+      [
+        942,
+        910
+      ],
+      [
+        258,
+        910
+      ]
+    ],
+    "screen_radius": 4.0,
+    "crop_factor": 1.0,
+    "max_body_scale": 1.0,
+    "exif": {
+      "make_patterns": [
+        "FUJIFILM",
+        "FUJI"
+      ],
+      "model_patterns": [
+        "X-T3",
+        "XT3",
+        "X T3",
+        "FUJIFILM X-T3",
+        "FUJIFILM XT3",
+        "FUJI X-T3"
+      ]
+    },
+    "source": "Semi-Utils Pro (AI-generated illustration)",
+    "source_slug": "fujifilm_x_t3"
+  },
+  {
     "slug": "nikon_z9",
     "brand": "Nikon",
     "model": "Nikon Z 9",

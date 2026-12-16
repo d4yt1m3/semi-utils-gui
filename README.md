@@ -26,10 +26,9 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 
 - **批量导入**：选择照片或整个文件夹，也可以直接把文件拖进窗口。
 - **实时预览**：参数改动后立即重绘水印预览，按住 `Space` 对比原图，
-  `←` / `→` 在底片栏中切换照片。
-- **36 个内置模板**：按「背景模糊 / Logo 水印 / 参数水印 / 边框与画幅」四类
-  分组，涵盖标准 EXIF 水印、尼康 / 索尼 / 富士风格模糊、拍立得、明信片、
-  杂志边栏、电影宽银幕、哈苏中画幅1比1、小红书3比4画幅等排版。
+  双击预览切换缩放。左右方向键按底片栏筛选结果切换照片。
+- **模板**：默认展示 9 套内置模板，支持搜索、收藏和自定义签名。在「调整」中可设置模板参数。相机机身默认按 EXIF 识别，也可以手动选择。
+- **底片栏**：筛选后的全选、反选、取消选择和移除只影响当前结果。导出包含全部勾选的照片，筛选外的已选数量会单独显示。
 - **模板编辑器**：内置 CodeMirror 6 编辑器，模板是 Jinja 风格的 JSON
   （由 `minijinja` 渲染），可以复制内置模板后改成自己的样式。
 - **样式微调**：圆角、阴影、背景模糊、自定义文案、画幅比例与锁定色板，
@@ -49,10 +48,10 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 
 ## 模板预览
 
-内置模板按四个分组组织，完整清单如下。预览图由应用内置，指向
+画廊默认展示 9 套。另有 4 套旧版模糊模板由智能背景模糊替代，23 套暂时隐藏。旧配置中正在使用的暂隐藏模板会保留到切换为止。以下列出全部内置资源。预览图由应用内置，指向
 [`desktop/public/previews/`](desktop/public/previews)。
 
-### 背景模糊（7，画廊显示 3）
+### 背景模糊（7，画廊显示 2）
 
 | 模板 | 预览 |
 | --- | --- |
@@ -74,7 +73,7 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 | 色卡画廊 | [![色卡画廊](./desktop/public/previews/palette_gallery.jpeg)](./desktop/public/previews/palette_gallery.jpeg) |
 | 美术馆卡纸 | [![美术馆卡纸](./desktop/public/previews/museum_mat.jpeg)](./desktop/public/previews/museum_mat.jpeg) |
 
-### 参数水印（7）
+### 参数水印（7，画廊显示 2）
 
 | 模板 | 预览 |
 | --- | --- |
@@ -86,7 +85,7 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 | 相机机身合成 | [![相机机身合成](./desktop/public/previews/camera_body.jpeg)](./desktop/public/previews/camera_body.jpeg) |
 | 相机机身合成-横版 | [![相机机身合成-横版](./desktop/public/previews/camera_body_wide.jpeg)](./desktop/public/previews/camera_body_wide.jpeg) |
 
-### 边框与画幅（17）
+### 边框与画幅（17，画廊暂时隐藏）
 
 | 模板 | 预览 |
 | --- | --- |
@@ -220,18 +219,22 @@ pnpm dlx @tauri-apps/cli@2 build
 
 ### 相机机身屏幕合成
 
-本项目的「相机机身合成」模板使用了以下开源项目的机身图与屏幕坐标数据：
+竖图使用左右拼图。左侧机身逆时针旋转 90°，屏幕内的照片与机身下方的参数保持正向，右侧等比显示完整原图。横图和方图沿用原有布局。
+
+富士 X-T3 使用 AI 生成的银黑款机身示意图，参考[实机背面布局](https://www.resetdigitale.it/fotocamera-fuji-fujifilm-x-t3-18-55-silver-p88132.html)独立标定屏幕坐标。选择相机机身合成模板后，应用会读取照片中的 X-T3 或 XT3 机型信息。
+
+其他机身图与屏幕坐标数据来自以下开源项目：
 
 - **[see-through-camera](https://github.com/AaronyfDesign/see-through-camera)** — Apache License 2.0
   提供 Nikon / Sony / Canon / Hasselblad 等机型的机身图与屏幕四角坐标。
 - **[FotoFrame](https://github.com/h2fe1/FotoFrame)** — MIT License
   提供 Leica / Panasonic / Ricoh / Hasselblad / Sony 等机型的机身图与 EXIF 匹配规则。
 
-机身图版权归各原作者所有，本项目仅按上述许可证使用。感谢两位作者的公开分享。
+上述两个项目的机身图版权归各原作者所有，本项目仅按上述许可证使用。感谢两位作者的公开分享。
 
 机身资源位于 [`desktop/src-tauri/resources/camera_bodies`](desktop/src-tauri/resources/camera_bodies)：
 `catalog.json` 是合并后的统一清单（机型、屏幕四角坐标、EXIF 匹配规则），
-`LICENSES/` 保留了上述两个项目的许可证原文。图片按长边 1600 px 重新采样并
+`LICENSES/` 保留了上述两个项目的许可证原文。上游图片按长边 1600 px 重新采样并
 保留 alpha 通道，屏幕坐标同步等比缩放。
 
 ## 许可证

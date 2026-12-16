@@ -11,6 +11,7 @@ import { Filmstrip } from "@/components/stage/filmstrip";
 import { PreviewCanvas } from "@/components/stage/preview-canvas";
 import { Toaster } from "@/components/ui/sonner";
 import { Button } from "@/components/ui/button";
+import { filterPhotos, type PhotoFilter } from "@/lib/studio-filters";
 import { POSTCARD_TEMPLATE } from "@/lib/templates";
 import { useConfig } from "@/hooks/use-config";
 import { useLibrary } from "@/hooks/use-library";
@@ -103,6 +104,20 @@ export default function App() {
     () => new Set([...Object.keys(perPhotoOverrides), ...Object.keys(templateSettings.perPhoto)]),
     [perPhotoOverrides, templateSettings.perPhoto],
   );
+
+  const [filter, setFilter] = React.useState<PhotoFilter>("all");
+  React.useEffect(() => {
+    if (!library.photos.length) {
+      setFilter("all");
+      library.setQuery("");
+      setEditScope("global");
+      setZoomActual(false);
+    }
+  }, [library.photos.length, library.setQuery]);
+  const visiblePhotos = React.useMemo(() => filterPhotos(
+    library.filteredPhotos, filter, library.selected, library.exported, overriddenPaths,
+  ), [library.filteredPhotos, filter, library.selected, library.exported, overriddenPaths]);
+  const visibleSelected = visiblePhotos.filter(({ path }) => library.selected.has(path)).length;
 
   // Extract deterministic 5-color OKLab palette whenever active photo changes.
   React.useEffect(() => {
@@ -202,7 +217,9 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target;
-      if (target instanceof HTMLElement &&
+      const stripArrow = target instanceof HTMLElement && target.closest("[data-filmstrip]") &&
+        (event.key === "ArrowLeft" || event.key === "ArrowRight");
+      if (target instanceof HTMLElement && !stripArrow &&
         (target.isContentEditable || target.closest("input, textarea, select, button, summary, a[href]"))) {
         return;
       }
@@ -215,13 +232,13 @@ export default function App() {
 
       if (event.key === "ArrowLeft") {
         event.preventDefault();
-        library.stepActive(-1);
+        library.stepActive(-1, visiblePhotos);
         return;
       }
 
       if (event.key === "ArrowRight") {
         event.preventDefault();
-        library.stepActive(1);
+        library.stepActive(1, visiblePhotos);
       }
     };
 
@@ -241,7 +258,7 @@ export default function App() {
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [library.stepActive]);
+  }, [library.stepActive, visiblePhotos]);
 
   /* ---------------------------------------------------------------- */
   /* Export                                                            */
@@ -275,9 +292,17 @@ export default function App() {
       toast.error("请先选择要导出的照片");
       return;
     }
-    if (!draft.output_folder.trim()) {
-      toast.error("请先选择输出目录");
-      return;
+    let folder = draft.output_folder.trim();
+    if (!folder) {
+      try {
+        const picked = await pickFolder();
+        if (!picked) return;
+        folder = picked;
+        configApi.patch({ output_folder: folder });
+      } catch (error) {
+        toast.error("选择输出目录失败", { description: String(error) });
+        return;
+      }
     }
     const photoSettings = { ...perPhotoOverrides };
     for (const [path, settings] of Object.entries(templateSettings.perPhoto)) {
@@ -286,7 +311,7 @@ export default function App() {
     await processApi.start({
       files,
       input_folder: draft.input_folder,
-      output_folder: draft.output_folder,
+      output_folder: folder,
       template_name: draft.template_name,
       override_existed: draft.override_existed,
       quality: draft.quality,
@@ -296,6 +321,7 @@ export default function App() {
     });
   }, [
     library.selected,
+    configApi.patch,
     draft.output_folder,
     draft.input_folder,
     draft.template_name,
@@ -354,11 +380,17 @@ export default function App() {
   const handleOverridesReset = React.useCallback(() => {
     // The hook clears the persisted state as well.
     if (editScope === "photo" && activePhoto) {
-      resetPhotoOverrides(activePhoto.path);
+      const path = activePhoto.path;
+      const exif = perPhotoOverrides[path]?.exif_overrides;
+      if (exif) {
+        setPerPhotoOverrides((prev) => ({ ...prev, [path]: { exif_overrides: exif } }));
+      } else {
+        resetPhotoOverrides(path);
+      }
     } else {
       resetGlobalOverrides();
     }
-  }, [editScope, activePhoto, resetGlobalOverrides, resetPhotoOverrides]);
+  }, [editScope, activePhoto, resetGlobalOverrides, resetPhotoOverrides, perPhotoOverrides, setPerPhotoOverrides]);
 
   const handleToggleLockPalette = React.useCallback(() => {
     setGlobalOverrides((prev) => {
@@ -431,7 +463,7 @@ export default function App() {
         onImportFolder={() => void library.importFolder()}
         onCompareChange={setComparing}
         onToggleZoom={() => setZoomActual((prev) => !prev)}
-        onRevealOutput={() => void handleRevealOutput()}
+        onRevealOutput={() => void (draft.output_folder.trim() ? handleRevealOutput() : handlePickOutputFolder())}
         onExport={() => void handleExport()}
       />
 
@@ -457,6 +489,7 @@ export default function App() {
               rendering={preview.rendering}
               comparing={comparing && !(isPostcard && postcardSide === "back")}
               zoomActual={zoomActual}
+              onToggleZoom={() => setZoomActual((prev) => !prev)}
               error={preview.error}
               hasPhoto={Boolean(activePhoto)}
               signature={signature && signatures.activePngUrl ? {
@@ -489,8 +522,11 @@ export default function App() {
             />
           </div>
 
-          <Filmstrip
-            photos={library.filteredPhotos}
+          {library.photos.length > 0 && <Filmstrip
+            photos={visiblePhotos}
+            filter={filter}
+            onFilterChange={setFilter}
+            visibleSelected={visibleSelected}
             totalCount={library.photos.length}
             activePath={activePhoto?.path ?? null}
             selected={library.selected}
@@ -502,11 +538,11 @@ export default function App() {
             onToggleSelect={library.toggleSelect}
             onReveal={(path) => void revealInFileManager(path)}
             onRemove={library.removePhoto}
-            onRemoveSelected={library.removeSelected}
-            onSelectAll={library.selectAll}
-            onInvert={library.invertSelection}
-            onClear={library.clearSelection}
-          />
+            onRemoveSelected={() => library.removeSelected(visiblePhotos)}
+            onSelectAll={() => library.selectVisible("all", visiblePhotos)}
+            onInvert={() => library.selectVisible("invert", visiblePhotos)}
+            onClear={() => library.selectVisible("clear", visiblePhotos)}
+          />}
         </div>
 
         <InspectorPanel
@@ -537,15 +573,14 @@ export default function App() {
             if (selected) await signatures.remove(selected.id);
             else await configApi.removeTemplate(name);
           }}
-          overrides={effectiveOverrides}
+          overrides={editScope === "photo" ? effectiveOverrides : globalOverrides}
           templateSettings={templateSettings.displayed}
           canResetTemplateSettings={Boolean(editScope === "photo" && activePhoto
             ? templateSettings.perPhoto[activePhoto.path] : templateSettings.global)}
           onResetTemplateSettings={templateSettings.reset}
           onTemplateSettingsChange={templateSettings.update}
           editScope={editScope}
-          hasPhotoOverride={Boolean(isPostcard && activePhoto
-            ? templateSettings.perPhoto[activePhoto.path] : activePhotoOverride)}
+          hasPhotoOverride={Boolean(activePhoto && (activePhotoOverride || templateSettings.perPhoto[activePhoto.path]))}
           onEditScopeChange={setEditScope}
           onOverridesChange={handleOverridesChange}
           onOverridesReset={handleOverridesReset}

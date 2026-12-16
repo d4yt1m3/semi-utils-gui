@@ -25,6 +25,7 @@ non-zero status when they are not).
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -32,6 +33,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RUST_FILE = ROOT / "desktop/src-tauri/src/engine/template_settings.rs"
 TS_FILE = ROOT / "desktop/src/lib/style-schema.ts"
+CAMERA_CATALOG = ROOT / "desktop/src-tauri/resources/camera_bodies/catalog.json"
+CAMERA_MODELS = sorted(
+    (entry["model"] for entry in json.loads(CAMERA_CATALOG.read_text(encoding="utf-8"))),
+    key=str.casefold,
+)
 
 # --------------------------------------------------------------------------
 # The kinds of a visual parameter
@@ -278,12 +284,14 @@ VISUAL: dict[str, list[dict]] = {
         p("text_color", "日期颜色", COLOR, "#344A67", "rich_text"),
     ],
     "相机机身合成": [
+        p("camera_model", "相机机身", ENUM, "auto", "camera_body", options=["auto", *CAMERA_MODELS]),
         p("camera_background", "卡片底色", COLOR, "#F4F2ED", "camera_body"),
         p("photo_fit", "照片填充", ENUM, "cover", "camera_body", options=["cover", "contain"]),
         p("body_padding", "机身留白 (%)", NUMBER, 6, "camera_body", min=0, max=20, step=0.5),
         p("caption_color", "说明颜色", COLOR, "#8A8580", "camera_body"),
     ],
     "相机机身合成-横版": [
+        p("camera_model", "相机机身", ENUM, "auto", "camera_body", options=["auto", *CAMERA_MODELS]),
         p("camera_background", "卡片底色", COLOR, "#F4F2ED", "camera_body"),
         p("photo_fit", "照片填充", ENUM, "cover", "camera_body", options=["cover", "contain"]),
         p("body_padding", "机身留白 (%)", NUMBER, 5, "camera_body", min=0, max=20, step=0.5),

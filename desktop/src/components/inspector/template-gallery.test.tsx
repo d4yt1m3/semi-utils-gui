@@ -19,7 +19,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TemplateGallery } from "@/components/inspector/template-gallery";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { TEMPLATE_CATEGORIES } from "@/lib/templates";
 
 const BUILTIN = [
   "背景模糊",
@@ -27,6 +26,7 @@ const BUILTIN = [
   "标准水印",
   "标准水印2",
   "右下角参数",
+  "相机机身合成",
   "拍立得",
   "美术馆卡纸",
 ];
@@ -71,29 +71,52 @@ function card(label: string): HTMLElement {
 }
 
 describe("the categories of the gallery", () => {
-  it("renders one tab per category", () => {
+  it("hides paused cards from categories, search and favorites without erasing preferences", () => {
+    const key = "semi-utils-template-favorites";
+    localStorage.setItem(key, JSON.stringify({ version: 1, items: ["赛博霓虹"] }));
+    renderGallery({ templates: [...BUILTIN, "赛博霓虹", "赛博霓虹副本"] });
+    expect(card("相机机身合成")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "赛博霓虹" })).toBeNull();
+    expect(tab("收藏 (0)")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "赛博" } });
+    expect(card("赛博霓虹副本")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "赛博霓虹" })).toBeNull();
+    expect(localStorage.getItem(key)).toContain("赛博霓虹");
+  });
+
+  it("omits the empty frame tab", () => {
     renderGallery();
 
     const tabs = screen.getAllByRole("tab");
-    expect(tabs).toHaveLength(TEMPLATE_CATEGORIES.length + 1);
-    expect(tabs[0].textContent).toBe("收藏 (0)");
-    for (const category of TEMPLATE_CATEGORIES) {
-      expect(tab(category.label)).toBeTruthy();
-    }
+    expect(screen.queryByRole("tab", { name: "边框与画幅" })).toBeNull();
+    expect(tabs.map((item) => item.textContent)).toEqual(["内置", "收藏 (0)", "自定义"]);
+  });
+
+  it("preserves a saved frame until another template is selected", () => {
+    const { view } = renderGallery({ activeTemplate: "拍立得" });
+    expect(card("拍立得").getAttribute("aria-current")).toBe("true");
+    view.rerender(
+      <TooltipProvider>
+        <TemplateGallery templates={BUILTIN} activeTemplate="标准水印" onSelect={vi.fn()} onDelete={vi.fn()} />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByRole("button", { name: "拍立得" })).toBeNull();
+    expect(card("标准水印")).toBeTruthy();
   });
 
   it("starts on the category of the active template", () => {
     renderGallery();
 
-    expect(tab("Logo 水印").getAttribute("aria-selected")).toBe("true");
-    expect(tab("边框与画幅").getAttribute("aria-selected")).toBe("false");
+    expect(tab("内置").getAttribute("aria-selected")).toBe("true");
+    expect(tab("收藏 (0)").getAttribute("aria-selected")).toBe("false");
   });
 
   it("only shows the templates of the browsed category", () => {
     renderGallery();
 
     expect(card("标准水印")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "拍立得" })).toBeNull();
+    expect(card("相机机身合成")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "我的模板A" })).toBeNull();
   });
 });
 
@@ -101,27 +124,25 @@ describe("browsing and selecting", () => {
   it("does not select anything while browsing", () => {
     const { onSelect } = renderGallery();
 
-    fireEvent.click(tab("边框与画幅"));
-
+    fireEvent.click(tab("自定义"));
     expect(onSelect).not.toHaveBeenCalled();
-    expect(tab("边框与画幅").getAttribute("aria-selected")).toBe("true");
-    expect(card("拍立得")).toBeTruthy();
+    expect(tab("自定义").getAttribute("aria-selected")).toBe("true");
+    expect(card("我的模板A")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "标准水印" })).toBeNull();
   });
 
   it("selects the template of a clicked card", () => {
     const { onSelect } = renderGallery();
 
-    fireEvent.click(tab("边框与画幅"));
-    fireEvent.click(card("拍立得"));
+    fireEvent.click(card("相机机身合成"));
 
     expect(onSelect).toHaveBeenCalledTimes(1);
-    expect(onSelect).toHaveBeenCalledWith("拍立得");
+    expect(onSelect).toHaveBeenCalledWith("相机机身合成");
   });
 
   it("follows the active template when it changes", () => {
     const { view } = renderGallery();
-
+    fireEvent.click(tab("自定义"));
     view.rerender(
       <TooltipProvider delayDuration={0}>
         <TemplateGallery
@@ -133,8 +154,8 @@ describe("browsing and selecting", () => {
       </TooltipProvider>,
     );
 
-    expect(tab("背景模糊").getAttribute("aria-selected")).toBe("true");
-    expect(tab("边框与画幅").getAttribute("aria-selected")).toBe("false");
+    expect(tab("内置").getAttribute("aria-selected")).toBe("true");
+    expect(tab("收藏 (0)").getAttribute("aria-selected")).toBe("false");
     expect(screen.queryByRole("button", { name: "尼康专用背景模糊" })).toBeNull();
   });
 });
@@ -236,17 +257,17 @@ describe("the keyboard navigation of the tab bar", () => {
   it("moves with the arrow keys, Home and End", () => {
     renderGallery();
 
-    fireEvent.keyDown(tab("Logo 水印"), { key: "ArrowRight" });
-    expect(tab("参数水印").getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(tab("内置"), { key: "ArrowRight" });
+    expect(tab("收藏 (0)").getAttribute("aria-selected")).toBe("true");
 
-    fireEvent.keyDown(tab("参数水印"), { key: "ArrowLeft" });
-    expect(tab("Logo 水印").getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(tab("收藏 (0)"), { key: "ArrowLeft" });
+    expect(tab("内置").getAttribute("aria-selected")).toBe("true");
 
-    fireEvent.keyDown(tab("Logo 水印"), { key: "End" });
+    fireEvent.keyDown(tab("内置"), { key: "End" });
     expect(tab("自定义").getAttribute("aria-selected")).toBe("true");
 
     fireEvent.keyDown(tab("自定义"), { key: "Home" });
-    expect(tab("收藏 (0)").getAttribute("aria-selected")).toBe("true");
+    expect(tab("内置").getAttribute("aria-selected")).toBe("true");
   });
 });
 
@@ -254,11 +275,11 @@ describe("template search and favorites", () => {
   it("searches across categories and restores the previous category on clear", () => {
     renderGallery();
     const search = screen.getByRole("searchbox", { name: "搜索模板" });
-    fireEvent.change(search, { target: { value: "参数" } });
-    expect(card("右下角参数")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "机身" } });
+    expect(card("相机机身合成")).toBeTruthy();
     expect(screen.queryByRole("tablist")).toBeNull();
     fireEvent.keyDown(search, { key: "Escape" });
-    expect(tab("Logo 水印").getAttribute("aria-selected")).toBe("true");
+    expect(tab("内置").getAttribute("aria-selected")).toBe("true");
   });
 
   it("persists favorites and does not select a template when starring", () => {

@@ -21,7 +21,14 @@ import type {
 import { getStyleSchema, type TemplateSettingsValue } from "@/lib/style-schema";
 import { cn } from "@/lib/utils";
 
-export type InspectorTab = "style" | "export" | "info";
+export type InspectorTab = "style" | "adjust" | "export" | "info";
+
+const tabs = [
+  { id: "style", label: "模板", shortcut: 1 },
+  { id: "adjust", label: "调整", shortcut: 4 },
+  { id: "export", label: "导出", shortcut: 2 },
+  { id: "info", label: "信息", shortcut: 3 },
+] as const;
 
 export interface InspectorPanelProps {
   templates: string[];
@@ -118,6 +125,7 @@ export function InspectorPanel({
   const styleSchema = getStyleSchema(activeTemplate);
   const isPostcard = activeTemplate === POSTCARD_TEMPLATE;
   const [tab, setTab] = React.useState<InspectorTab>("style");
+  const activeLabel = signatureCards.find(({ key }) => key === activeTemplate)?.name ?? activeTemplate;
   const searchRequested = React.useRef(false);
   const panelRef = React.useRef<HTMLElement>(null);
   React.useEffect(() => {
@@ -137,7 +145,7 @@ export function InspectorPanel({
       const target = event.target;
       const modifier = event.ctrlKey || event.metaKey;
       if (modifier) {
-        const next = ({ "1": "style", "2": "export", "3": "info" } as const)[event.key as "1" | "2" | "3"];
+        const next = tabs.find((item) => String(item.shortcut) === event.key)?.id;
         if (next) {
           event.preventDefault();
           searchRequested.current = false;
@@ -167,27 +175,21 @@ export function InspectorPanel({
   };
 
   return (
-    <aside ref={panelRef} aria-label="检查器" className="flex w-[340px] shrink-0 flex-col border-l border-studio-hairline bg-studio-panel">
+    <aside ref={panelRef} aria-label="检查器" className="flex w-[clamp(316px,27vw,376px)] shrink-0 flex-col border-l border-studio-hairline bg-studio-panel">
       {/* Segmented tabs */}
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-studio-hairline px-2">
-        {(
-          [
-            { id: "style", label: "样式" },
-            { id: "export", label: "导出" },
-            { id: "info", label: "信息" },
-          ] as const
-        ).map((item, index) => (
+        {tabs.map((item) => (
           <button
             key={item.id}
             type="button"
             data-inspector-tab={item.id}
             aria-pressed={tab === item.id}
-            aria-keyshortcuts={`Control+${index + 1} Meta+${index + 1}`}
+            aria-keyshortcuts={`Control+${item.shortcut} Meta+${item.shortcut}`}
             onClick={() => setTab(item.id)}
             className={cn(
               "h-8 flex-1 rounded-md text-xs font-medium transition-colors",
               tab === item.id
-                ? "bg-accent text-accent-foreground shadow-sm"
+                ? "bg-primary/15 text-primary shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -196,30 +198,37 @@ export function InspectorPanel({
         ))}
       </div>
 
-      <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 py-3">
-        {tab === "style" ? (
-          <div className="space-y-5">
-            <section className="space-y-2">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                视觉模板
-              </h3>
-              <TemplateGallery
-                templates={[...templates, ...signatureCards.map(({ key }) => key)]}
-                labels={Object.fromEntries(signatureCards.map(({ key, name }) => [key, name]))}
-                previews={signaturePreviews}
-                onAddSignature={onAddSignature}
-                activeTemplate={activeTemplate}
-                onSelect={onSelectTemplate}
-                onDelete={onDeleteTemplate}
-              />
-            </section>
-
+      {(tab === "style" || tab === "adjust") && activeLabel && (
+        <div className="flex items-center gap-2 border-b border-studio-hairline px-3 py-2">
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={activeLabel}>{activeLabel}</span>
+          <Button size="sm" variant="outline" className="h-7 text-xs"
+            onClick={() => setTab(tab === "style" ? "adjust" : "style")}>
+            {tab === "style" ? "调整参数" : "更换模板"}
+          </Button>
+        </div>
+      )}
+      <div hidden={tab !== "style"} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-3">
+        <section className="space-y-2">
+          <TemplateGallery
+            templates={[...templates, ...signatureCards.map(({ key }) => key)]}
+            labels={Object.fromEntries(signatureCards.map(({ key, name }) => [key, name]))}
+            previews={signaturePreviews}
+            onAddSignature={onAddSignature}
+            activeTemplate={activeTemplate}
+            onSelect={onSelectTemplate}
+            onDelete={onDeleteTemplate}
+          />
+        </section>
+      </div>
+      <div key={tab} hidden={tab === "style"} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-3">
+        {tab === "adjust" ? (
+          <div className="space-y-4">
             {signatureSettings ? (
               <section aria-label="快速调整">
                 <h3 className="mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground">快速调整</h3>
                 {signatureSettings}
               </section>
-            ) : <><section className="border-t border-studio-hairline pt-4">
+            ) : <><section>
               <StyleTweaks
                 overrides={overrides}
                 editScope={editScope}
@@ -238,15 +247,14 @@ export function InspectorPanel({
                   <PostcardSettings value={templateSettings} onChange={onTemplateSettingsChange} />
                 ) : styleSchema && (
                   <TemplateSettings key={activeTemplate} schema={styleSchema}
+                    onReset={canResetTemplateSettings ? onResetTemplateSettings : undefined}
                     value={templateSettings} onChange={onTemplateSettingsChange} />
                 )}
               </StyleTweaks>
             </section>
 
-            {!isPostcard && <section className="space-y-2 border-t border-studio-hairline pt-4">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                模板源码
-              </h3>
+            {!isPostcard && <details className="space-y-2 border-t border-studio-hairline pt-3">
+              <summary className="cursor-pointer text-xs text-muted-foreground">高级 · 模板源码</summary>
               <div className="flex flex-wrap gap-1.5">
                 <Button
                   variant="outline"
@@ -255,7 +263,7 @@ export function InspectorPanel({
                   onClick={() => setSourceOpen(true)}
                 >
                   <Code2 className="size-3.5" />
-                  编辑模板源码 (JSON)
+                  编辑 JSON
                 </Button>
                 <Button
                   variant="outline"
@@ -276,7 +284,7 @@ export function InspectorPanel({
                   另存为
                 </Button>
               </div>
-            </section>}
+            </details>}
             </>}
           </div>
         ) : tab === "export" ? (
@@ -293,7 +301,7 @@ export function InspectorPanel({
             onRevealFolder={onRevealFolder}
           />
         ) : (
-          <PhotoInfo
+          tab === "info" && <PhotoInfo
             photo={activePhoto}
             exif={exif}
             exifOverrides={exifOverrides}

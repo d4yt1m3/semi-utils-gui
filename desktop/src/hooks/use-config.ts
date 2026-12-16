@@ -10,7 +10,7 @@ import {
   saveConfig as saveConfigCommand,
 } from "@/lib/tauri";
 import type { AppConfigResponse } from "@/lib/types";
-import { LEGACY_BLUR_TEMPLATES, SMART_BLUR_TEMPLATE } from "@/lib/templates";
+import { galleryTemplates, LEGACY_BLUR_TEMPLATES, SMART_BLUR_TEMPLATE } from "@/lib/templates";
 
 export interface ConfigDraft {
   input_folder: string;
@@ -185,14 +185,18 @@ export function useConfig() {
   /* Templates                                                         */
   /* ---------------------------------------------------------------- */
 
+  const selectionRequest = React.useRef(0);
   const selectTemplate = React.useCallback(
     async (name: string) => {
       if (!name) return false;
+      const request = ++selectionRequest.current;
       try {
         const content = await getTemplate(name);
+        if (request !== selectionRequest.current) return false;
         patch({ template_name: name, template: content });
         return true;
       } catch (e) {
+        if (request !== selectionRequest.current) return false;
         toast.error("载入模板失败", {
           description: e instanceof Error ? e.message : String(e),
         });
@@ -260,7 +264,7 @@ export function useConfig() {
         await deleteTemplateCommand(name);
         const next = await refreshTemplates();
         if (draft.template_name === name) {
-          const fallback = next.find((item) => item !== name) ?? "";
+          const fallback = galleryTemplates(next).find((item) => item !== name) ?? "";
           if (fallback) {
             try {
               const content = await getTemplate(fallback);

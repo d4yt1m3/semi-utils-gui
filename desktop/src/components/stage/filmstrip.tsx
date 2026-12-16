@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getThumbnail, toAssetUrl } from "@/lib/tauri";
 import type { PhotoEntry } from "@/lib/types";
-import { filterPhotos, type PhotoFilter } from "@/lib/studio-filters";
+import type { PhotoFilter } from "@/lib/studio-filters";
 import { cn } from "@/lib/utils";
 
 /** Lazily loads the thumbnail of a photo when it scrolls into view. */
@@ -73,6 +73,9 @@ function useThumbnail(path: string) {
 
 export interface FilmstripProps {
   photos: PhotoEntry[];
+  filter: PhotoFilter;
+  onFilterChange: (value: PhotoFilter) => void;
+  visibleSelected: number;
   totalCount: number;
   activePath: string | null;
   selected: Set<string>;
@@ -91,7 +94,10 @@ export interface FilmstripProps {
 }
 
 export function Filmstrip({
-  photos,
+  photos: visiblePhotos,
+  filter,
+  onFilterChange,
+  visibleSelected,
   totalCount,
   activePath,
   selected,
@@ -108,25 +114,22 @@ export function Filmstrip({
   onInvert,
   onClear,
 }: FilmstripProps) {
-  const [filter, setFilter] = React.useState<PhotoFilter>("all");
-  const visiblePhotos = filterPhotos(photos, filter, selected, exported, overridden);
-  const selectedCount = selected.size;
-
+  const [collapsed, setCollapsed] = React.useState(false);
+  const filtering = Boolean(query.trim()) || filter !== "all";
+  const hiddenCount = selected.size - visibleSelected;
   return (
-    <section className="flex h-36 shrink-0 flex-col border-t border-studio-hairline bg-studio-panel">
-      {/* Compact toolbar */}
-      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b border-studio-hairline px-3">
-        <span className="shrink-0 text-[11px] text-muted-foreground">
-          已导入 <span className="font-medium text-foreground">{totalCount}</span> 张
-          <span className="mx-1.5 text-studio-hairline">·</span>
-          已选中{" "}
-          <span className="font-medium text-foreground">{selectedCount}</span> 张
-        </span>
-
-        <div className="relative ml-2 w-52">
+    <section className={cn("flex shrink-0 flex-col border-t border-studio-hairline bg-studio-panel",
+      !collapsed && "h-36")}>
+      <div className="flex min-h-9 shrink-0 items-center gap-2 border-b border-studio-hairline px-2">
+        <Button variant="ghost" size="sm" aria-expanded={!collapsed}
+          onClick={() => setCollapsed(!collapsed)} className="h-7 gap-1 px-1.5 text-xs">
+          {collapsed ? "展开" : "收起"}底片栏
+          <span className="tabular-nums text-muted-foreground">{filtering ? visiblePhotos.length + "/" : ""}{totalCount}</span>
+        </Button>
+        <div className="relative min-w-12 max-w-48 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
-            aria-label="搜索照片文件名"
+            type="search" aria-label="搜索照片文件名"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder="搜索文件名…"
@@ -135,15 +138,19 @@ export function Filmstrip({
         </div>
 
         <select aria-label="照片筛选" value={filter}
-          onChange={(event) => setFilter(event.target.value as PhotoFilter)}
+          onChange={(event) => onFilterChange(event.target.value as PhotoFilter)}
           className="h-7 rounded-md border border-studio-hairline bg-studio-raised px-1 text-xs">
           <option value="all">全部照片</option>
           <option value="selected">已选中</option>
           <option value="unselected">未选中</option>
           <option value="exported">已导出</option>
-          <option value="overridden">有单图覆写</option>
+          <option value="overridden">单独调整过</option>
         </select>
-        <span role="status" className="text-[11px] text-muted-foreground">显示 {visiblePhotos.length} 张</span>
+        {filtering && <Button variant="ghost" size="icon-sm" aria-label="清除搜索与筛选"
+          onClick={() => { onQueryChange(""); onFilterChange("all"); }}><X /></Button>}
+        {hiddenCount > 0 && <span role="status" className="whitespace-nowrap text-[11px] text-amber-700 dark:text-amber-300">
+          筛选外已选 {hiddenCount} 张
+        </span>}
 
         <div className="ml-auto flex items-center gap-1">
           <Button
@@ -152,7 +159,7 @@ export function Filmstrip({
             onClick={onSelectAll}
             className="h-7 px-2 text-[11px]"
           >
-            全选
+            {filtering ? "全选结果" : "全选"}
           </Button>
           <Button
             variant="ghost"
@@ -166,16 +173,16 @@ export function Filmstrip({
             variant="ghost"
             size="sm"
             onClick={onClear}
-            disabled={selectedCount === 0}
+            disabled={visibleSelected === 0}
             className="h-7 px-2 text-[11px]"
           >
-            清空
+            取消选择
           </Button>
         </div>
       </div>
 
       {/* The strip itself */}
-      <div role="group" aria-label="照片缩略图" tabIndex={0}
+      <div data-filmstrip hidden={collapsed} role="group" aria-label="照片缩略图" tabIndex={0}
         aria-keyshortcuts="Control+A Meta+A Delete"
         onKeyDown={(event) => {
           if (event.defaultPrevented || event.altKey || event.shiftKey) return;
@@ -242,6 +249,9 @@ function FilmstripCard({
   const { holder, src, failed, onImageError } = useThumbnail(photo.path);
   const [dimensions, setDimensions] = React.useState<{ src: string; ratio: number }>();
   const ratio = dimensions?.src === src ? dimensions.ratio : undefined;
+  React.useEffect(() => {
+    if (active) holder.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [active, holder, ratio]);
   const imageHeight = 64;
   const cardWidth = ratio ? Math.max(44, imageHeight * ratio + 2) : 112;
   const narrow = cardWidth < 66;
@@ -293,7 +303,7 @@ function FilmstripCard({
             checked={checked}
             onCheckedChange={onToggleSelect}
             aria-label={`选择 ${photo.name}`}
-            className="size-3.5 border-white/50 bg-black/40 shadow-sm backdrop-blur data-[state=checked]:border-primary data-[state=checked]:bg-primary"
+            className="size-4 border-white/50 bg-black/40 shadow-sm backdrop-blur data-[state=checked]:border-primary data-[state=checked]:bg-primary"
           />
         </div>
 
@@ -321,6 +331,7 @@ function FilmstripCard({
             <TooltipTrigger asChild>
               <Button
                 size="icon-sm"
+                aria-label={`显示 ${photo.name} 的位置`}
                 variant="secondary"
                 className={cn("size-6 border-0 bg-white/90 text-black shadow hover:bg-white", narrow && "size-4 p-0")}
                 onClick={(event) => {
@@ -337,6 +348,7 @@ function FilmstripCard({
             <TooltipTrigger asChild>
               <Button
                 size="icon-sm"
+                aria-label={`从底片栏移除 ${photo.name}`}
                 variant="secondary"
                 className={cn("size-6 border-0 bg-white/90 text-black shadow hover:bg-white", narrow && "size-4 p-0")}
                 onClick={(event) => {
@@ -352,15 +364,14 @@ function FilmstripCard({
         </div>
       </div>
 
-      {/* File name below thumbnail */}
-      <div
+      <button type="button" aria-label={`预览 ${photo.name}`} aria-current={active || undefined}
         className={cn(
           "shrink-0 truncate border-t border-studio-hairline/60 px-1.5 py-1 text-center text-[10px] leading-tight",
           active ? "font-medium text-foreground" : "text-muted-foreground",
         )}
       >
         {photo.name}
-      </div>
+      </button>
     </div>
   );
 }

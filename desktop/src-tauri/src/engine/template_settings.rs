@@ -1530,6 +1530,13 @@ pub const VISUAL_PARAMS: &[(&str, &[VisualParam])] = &[
         "相机机身合成",
         &[
             VisualParam {
+                id: "camera_model",
+                label: "相机机身",
+                kind: VisualKind::Enum,
+                default: VisualValue::Enum("auto"),
+                target: VisualTarget::CameraBody,
+            },
+            VisualParam {
                 id: "camera_background",
                 label: "卡片底色",
                 kind: VisualKind::Color,
@@ -1562,6 +1569,13 @@ pub const VISUAL_PARAMS: &[(&str, &[VisualParam])] = &[
     (
         "相机机身合成-横版",
         &[
+            VisualParam {
+                id: "camera_model",
+                label: "相机机身",
+                kind: VisualKind::Enum,
+                default: VisualValue::Enum("auto"),
+                target: VisualTarget::CameraBody,
+            },
             VisualParam {
                 id: "camera_background",
                 label: "卡片底色",
@@ -2499,6 +2513,9 @@ fn apply_visual_param(
                     }
                     set_string(node, "shape", &text);
                 }
+                "camera_model" => {
+                    set_string(node, "body", if text == "auto" { "" } else { &text });
+                }
                 // The fill mode of the photo inside the screen.
                 "photo_fit" => {
                     if !matches!(text.as_str(), "cover" | "contain") {
@@ -2666,6 +2683,19 @@ mod tests {
             Some(TextContent::Hidden)
         );
         assert_eq!(settings.visual.get("rounded_corner"), Some(&json!(false)));
+    }
+
+    #[test]
+    fn camera_selection_can_override_and_restore_exif_matching() {
+        for template in ["相机机身合成", "相机机身合成-横版"] {
+            let mut nodes = vec![json!({"processor_name":"camera_body", "body":""})];
+            for (choice, expected) in [("FUJIFILM X-T3", "FUJIFILM X-T3"), ("auto", "")] {
+                let overrides = json!({"template_settings":{"visual":{"camera_model":choice}}});
+                let settings = TemplateSettings::from_overrides(Some(&overrides));
+                apply_visual_settings(&mut nodes, Some(template), &settings, None, None);
+                assert_eq!(nodes[0]["body"], expected);
+            }
+        }
     }
 
     #[test]
