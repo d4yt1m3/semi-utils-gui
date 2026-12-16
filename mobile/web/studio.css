@@ -1,0 +1,32 @@
+:root{color-scheme:dark;font:15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:#101114;color:#f2f4f7}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header,nav,label,#styles{display:flex;align-items:center;gap:8px}
+header{padding:8px 14px;background:#1b1d21}
+strong{margin-right:auto;letter-spacing:-.4px}
+em{color:#88c5ff;font-style:normal}
+button,select,input{font:inherit;color:inherit;border:0;background:#2a2d33;border-radius:10px;min-height:44px;padding:0 12px;min-width:0}
+button{touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:active{opacity:.7}
+button:disabled{opacity:.4}
+#save,button[aria-pressed=true]{background:#98ccff;color:#092846;font-weight:600}
+main{display:flex;flex-direction:column;min-height:0;flex:1}
+#stage{display:grid;place-items:center;grid-template: minmax(0,1fr) / minmax(0,1fr);flex:1;min-height:0;min-width:0;padding:16px}
+canvas,img{max-width:100%;max-height:100%;object-fit:contain;box-shadow:0 6px 22px #0006}
+#empty{display:grid;gap:12px;place-items:center;width:min(90%,420px);height:min(65%,340px);align-content:center;border:1px dashed #535865;background:#191b20;font-size:18px}
+#empty span{color:#98ccff;font-size:36px}
+small,output{color:#acb3bf;font-size:12px}
+#tools{background:#1b1d21;padding:6px 16px 12px;max-height:51%;overflow:auto}
+nav{margin-bottom:10px;font-size:13px}
+nav button{min-width:44px}
+#prev,#next{font-size:24px}
+#compare{margin-left:auto;touch-action:none;-webkit-touch-callout:none}
+#styles{margin-bottom:8px}
+#styles button{flex:1;font-size:14px;padding:0 4px}
+label{min-height:49px;justify-content:space-between;font-size:14px}
+select,input{font-size:16px;width:72%;min-height:40px}
+input[type=checkbox]{width:24px;accent-color:#98ccff}
+output{padding:6px 16px;text-align:center;overflow-wrap:anywhere}
+output:empty{display:none}
+@media(orientation:landscape) and (max-height:600px),(min-width:850px){main{flex-direction:row}#tools{width:min(42%,360px);max-height:100%}}

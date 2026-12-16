@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' resource:; style-src 'self' resource:; img-src data: blob:">
+<title>Semi-Utils Pro</title>
+<link rel="stylesheet" href="studio.css">
+<script defer src="exifr.js"></script>
+<script defer src="catalog.js"></script>
+<script defer src="studio.js"></script>
+</head>
+<body>
+<header><strong>Semi-Utils <em>Pro</em></strong><button id="add">导入照片</button><button id="save" disabled>保存</button></header>
+<input id="pick" type="file" accept="image/jpeg,image/png" multiple hidden>
+<main>
+<section id="stage">
+  <button id="empty"><span>＋</span>选择照片<small>JPEG · PNG</small></button>
+  <canvas hidden aria-label="成片预览"></canvas>
+  <img id="original" alt="原图" hidden>
+</section>
+<section id="tools" hidden>
+  <nav><button id="prev" aria-label="上一张">‹</button><span id="count"></span><button id="next" aria-label="下一张">›</button><button id="compare">按住看原图</button></nav>
+  <div id="styles" role="group" aria-label="模板">
+    <button data-mode="white" aria-pressed="true">标准水印</button>
+    <button data-mode="dark" aria-pressed="false">黑框</button>
+    <button data-mode="camera" aria-pressed="false">相机机身</button>
+  </div>
+  <div id="camera" hidden>
+    <label>机身<select id="model"><option value="">按照片识别</option></select></label>
+    <label>屏幕<select id="fit"><option value="cover">裁切填满</option><option value="contain">完整显示</option></select></label>
+    <label>拼接原图<input id="pair" type="checkbox" checked></label>
+  </div>
+  <label>题注<input id="caption" placeholder="使用照片参数" maxlength="100"></label>
+</section>
+</main>
+<output id="status" role="status"></output>
+</body></html>

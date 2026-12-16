@@ -1,0 +1,124 @@
+name: Platform builds
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/six-platforms, main]
+    paths:
+      - 'mobile/**'
+      - 'desktop/**'
+      - 'config/**'
+      - '.github/workflows/platforms.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, format: deb }
+          - { os: windows-latest, format: nsis }
+          - { os: macos-latest, format: app }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - working-directory: desktop
+        run: pnpm install --frozen-lockfile
+      - working-directory: desktop
+        run: pnpm dlx @tauri-apps/cli@2 build --bundles ${{ matrix.format }}
+      - if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent desktop/src-tauri/target/release/bundle/macos/*.app SemiUtils-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.format }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            desktop/src-tauri/target/release/bundle/deb/*.deb
+            desktop/src-tauri/target/release/bundle/nsis/*.exe
+            SemiUtils-macOS.zip
+      - if: runner.os == 'Linux'
+        working-directory: desktop/src-tauri
+        run: cargo test --release
+
+  mobile:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: android, os: ubuntu-24.04, path: 'mobile/android/app/build/outputs/apk/debug/*.apk' }
+          - { name: ios, os: macos-latest, path: 'mobile/ios/SemiUtils-simulator.zip' }
+          - { name: harmony, os: ubuntu-24.04, path: 'mobile/harmony/entry/build/default/outputs/default/*.hap' }
+          - { name: smoke, os: ubuntu-24.04, path: 'mobile/*.png' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - working-directory: mobile
+        run: |
+          npm install --no-save --ignore-scripts --no-audit exifr@7.1.3
+          node prepare.mjs ${{ matrix.name }}
+      - if: matrix.name == 'android' || matrix.name == 'harmony'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: matrix.name == 'android'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - if: matrix.name == 'android'
+        working-directory: mobile/android
+        run: gradle :app:assembleDebug --no-daemon
+      - if: matrix.name == 'ios'
+        working-directory: mobile/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project SemiUtils.xcodeproj -scheme SemiUtils -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build
+          app=DerivedData/Build/Products/Debug-iphonesimulator/SemiUtils.app
+          test -f "$app/www/index.html"
+          ditto -c -k --keepParent "$app" SemiUtils-simulator.zip
+      - if: matrix.name == 'harmony'
+        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev
+      - if: matrix.name == 'harmony'
+        uses: ErBWs/setup-ohos@4dbb63025116eb6165ceac58a4bf47cbdc5ac721
+        with:
+          version: '6.1.1.280'
+      - if: matrix.name == 'harmony'
+        working-directory: mobile/harmony
+        run: |
+          ohpm install
+          hvigorw assembleHap --mode module -p product=default -p module=entry@default --no-daemon
+      - if: matrix.name == 'smoke'
+        working-directory: mobile
+        run: |
+          npm install --no-save --ignore-scripts --no-audit playwright@1.55.0
+          npx playwright install --with-deps chromium webkit
+          node smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-${{ matrix.name }}
+          retention-days: 7
+          if-no-files-found: error
+          path: ${{ matrix.path }}

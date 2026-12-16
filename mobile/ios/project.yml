@@ -1,0 +1,23 @@
+name: SemiUtils
+options:
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  SemiUtils:
+    type: application
+    platform: iOS
+    sources:
+      - App.swift
+      - path: ../www
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.semiutils.mobile
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Semi-Utils Pro
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: 选择需要添加水印的照片
+        INFOPLIST_KEY_NSCameraUsageDescription: 拍摄用于添加水印的照片
+        TARGETED_DEVICE_FAMILY: "1,2"

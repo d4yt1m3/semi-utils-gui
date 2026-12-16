@@ -1,0 +1,11 @@
+/www/
+node_modules/
+.gradle/
+**/build/
+**/.hvigor/
+**/oh_modules/
+*.xcodeproj/
+DerivedData/
+local.properties
+harmony/entry/src/main/resources/rawfile/
+harmony/AppScope/resources/base/media/
