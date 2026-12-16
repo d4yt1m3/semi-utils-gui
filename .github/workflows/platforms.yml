@@ -6,6 +6,7 @@ on:
     paths:
       - 'desktop/**'
       - 'config/**'
+      - '.github/workflows/platforms.yml'
 
 permissions:
   contents: read
@@ -41,6 +42,30 @@ jobs:
         run: pnpm install --frozen-lockfile
       - working-directory: desktop
         run: pnpm dlx @tauri-apps/cli@2 build --bundles ${{ matrix.format }}
+      - name: Test CLI
+        working-directory: desktop/src-tauri
+        run: cargo test --release --test cli
+      - name: Package and smoke test CLI
+        shell: bash
+        run: |
+          set -eu
+          mkdir semi-cli
+          cp -R config desktop/src-tauri/resources/camera_bodies semi-cli/
+          cp LICENSE semi-cli/
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cp desktop/src-tauri/target/release/semi-utils.exe semi-cli/
+          else
+            cp desktop/src-tauri/target/release/semi-utils semi-cli/
+          fi
+          binary="$PWD/semi-cli/semi-utils"
+          (cd "$RUNNER_TEMP" && "$binary" templates)
+          tar -czf semi-utils-cli.tar.gz -C semi-cli .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ runner.os }}-${{ runner.arch }}
+          path: semi-utils-cli.tar.gz
+          retention-days: 7
+          if-no-files-found: error
       - if: runner.os == 'macOS'
         run: ditto -c -k --keepParent desktop/src-tauri/target/release/bundle/macos/*.app SemiUtils-macOS.zip
       - uses: actions/upload-artifact@v4

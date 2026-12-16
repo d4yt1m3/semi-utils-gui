@@ -131,6 +131,7 @@ pub struct BatchParams {
     pub output_folder: Option<String>,
     pub template_name: Option<String>,
     pub override_existed: bool,
+    pub use_jpeg_extension: bool,
     pub quality: Option<u8>,
     pub subsampling: Option<u8>,
     pub style_overrides: Option<Json>,
@@ -1026,10 +1027,13 @@ fn resolve_palette(img: &Img, overrides: Option<&Json>) -> palette::PhotoPalette
 ///
 /// Files that do not live inside the input folder are flattened into the
 /// output folder (the same fallback the Python implementation uses).
-fn batch_output_path(source: &Path, params: &BatchParams) -> PathBuf {
+pub fn batch_output_path(source: &Path, params: &BatchParams) -> PathBuf {
     match params.output_folder.as_deref() {
-        Some(folder) if !folder.trim().is_empty() => Path::new(folder)
-            .join(relative_output_path(source, params.input_folder.as_deref())),
+        Some(folder) if !folder.trim().is_empty() => {
+            let path = Path::new(folder)
+                .join(relative_output_path(source, params.input_folder.as_deref()));
+            if params.use_jpeg_extension { path.with_extension("jpg") } else { path }
+        }
         _ => source.to_path_buf(),
     }
 }

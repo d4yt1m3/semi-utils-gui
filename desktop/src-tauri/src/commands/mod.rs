@@ -535,6 +535,7 @@ pub async fn start_process(
         input_folder,
         output_folder: Some(output_folder.to_string_lossy().to_string()),
         template_name: Some(payload.template_name.clone()),
+        use_jpeg_extension: false,
         override_existed: payload.override_existed,
         quality: Some(payload.quality.clamp(1, 100) as u8),
         subsampling: Some(payload.subsampling.clamp(0, 3) as u8),

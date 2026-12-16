@@ -571,6 +571,7 @@ fn a_batch_exports_the_signature_on_its_own() {
         input_folder: None,
         output_folder: Some(output.to_string_lossy().to_string()),
         template_name: Some("标准水印".to_string()),
+        use_jpeg_extension: false,
         override_existed: true,
         quality: Some(90),
         subsampling: Some(2),

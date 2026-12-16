@@ -10,6 +10,35 @@ Semi-Utils Pro 的桌面端基于 **Tauri v2**，界面用 **React 19**
 编写，图像处理全部由内置的**纯 Rust 引擎**完成 —— 不再依赖 Python、也不再有
 外部工作进程，导入、预览和导出都在应用进程内运行。
 
+## 命令行与 Agent
+
+从 [Platform builds](https://github.com/d4yt1m3/semi-utils-gui/actions/workflows/platforms.yml) 下载对应系统的 `cli-系统-架构`，解开 ZIP 和其中的 `semi-utils-cli.tar.gz`。保留程序旁的 `config/`、`camera_bodies/`，或用 `SEMI_UTILS_ROOT` 指向包含这两个目录的文件夹。Windows 使用 `semi-utils.exe`。CLI 独立运行，无需打开桌面窗口。
+
+```sh
+./semi-utils templates
+./semi-utils cameras
+./semi-utils inspect "照片/样片.jpg"
+./semi-utils render --template 标准水印 --output-dir 导出 --quality 95 照片
+```
+
+Agent 可以启动 `semi-utils run`，向标准输入写入一个 UTF-8 JSON 对象并关闭输入。也可使用 `{"command":"templates"}`、`{"command":"cameras"}` 或 `{"command":"inspect","path":"照片/样片.jpg"}`。下面的请求指定富士 X-T3 机身，竖图自动采用左机身、右原图的布局。
+
+```json
+{
+  "command": "render",
+  "inputs": ["照片/样片.jpg"],
+  "output_dir": "导出",
+  "template": "相机机身合成",
+  "quality": 95,
+  "overwrite": false,
+  "style": {"template_settings":{"visual":{"camera_model":"FUJIFILM X-T3","photo_fit":"contain"}}}
+}
+```
+
+- 标准输出只有一个 JSON 对象。退出码 `0` 表示成功或已跳过，`1` 表示批次有失败，`2` 表示参数、输入或资源错误。读取 `ok`、`error` 和批次计数 `success`、`skipped`、`failure`。逐张结果在 `results` 中，含 `input`、`status`、`error` 和可用时的 `outputs` 数组。明信片有正反两张图。
+- `templates` 列出资源包内所有模板，含画廊隐藏项。可选 `--style` 接受与 JSON 中 `style` 相同的对象。质量默认为 90，范围 1–100。
+- 可一次指定多个文件或目录，递归扫描 JPG、JPEG、PNG、HEIC。解码能力取决于系统环境。输出平铺到独立目录，统一为 JPG。目录不能在输入目录内，同批重名会整批拒绝。已有文件默认跳过，显式传 `--overwrite` 才替换。
+
 ## 跨平台开发版
 
 [Platform builds](https://github.com/d4yt1m3/semi-utils-gui/actions/workflows/platforms.yml) 和 [Mobile builds](https://github.com/d4yt1m3/semi-utils-gui/actions/workflows/mobile.yml) 在 GitHub 托管运行器上编译，成功的任务单独上传产物，保留 7 天。开发版不发布到 Releases。
