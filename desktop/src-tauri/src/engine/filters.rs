@@ -3043,7 +3043,7 @@ mod tests {
         assert!(unknown.contains("未知的相机机身"), "{unknown}");
         let missing = render_camera_body(json!({"body": "", "exif": {}}), photo).unwrap_err();
         assert!(missing.contains("未识别到机型"), "{missing}");
-        assert!(missing.contains("body"), "{missing}");
+        assert!(missing.contains("请在「调整」中选择相机机身"), "{missing}");
     }
 
     #[test]
