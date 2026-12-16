@@ -53,10 +53,14 @@ struct Index {
   private bridge: ExportBridge = new ExportBridge(this.controller, getContext(this) as common.UIAbilityContext);
 
   build() {
-    Web({src: $rawfile('index.html'), controller: this.controller})
-      .javaScriptAccess(true)
-      .javaScriptProxy({object: this.bridge, name: 'SemiNative', methodList: ['save'], controller: this.controller})
-      .width('100%')
-      .height('100%')
+    Column() {
+      Web({ src: $rawfile('index.html'), controller: this.controller })
+        .javaScriptAccess(true)
+        .javaScriptProxy({ object: this.bridge, name: 'SemiNative', methodList: ['save'], controller: this.controller })
+        .width('100%')
+        .height('100%')
+    }
+    .width('100%')
+    .height('100%')
   }
 }

@@ -6,9 +6,26 @@
 > [![download](https://img.shields.io/github/downloads/d4yt1m3/semi-utils-gui/total.svg)](https://github.com/d4yt1m3/semi-utils-gui/releases)
 > [![license](https://img.shields.io/github/license/d4yt1m3/semi-utils-gui)](./LICENSE)
 
-Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用 **React 19**
+Semi-Utils Pro 的桌面端基于 **Tauri v2**，界面用 **React 19**
 编写，图像处理全部由内置的**纯 Rust 引擎**完成 —— 不再依赖 Python、也不再有
 外部工作进程，导入、预览和导出都在应用进程内运行。
+
+## 跨平台开发版
+
+[Platform builds](https://github.com/d4yt1m3/semi-utils-gui/actions/workflows/platforms.yml) 和 [Mobile builds](https://github.com/d4yt1m3/semi-utils-gui/actions/workflows/mobile.yml) 在 GitHub 托管运行器上编译，成功的任务单独上传产物，保留 7 天。开发版不发布到 Releases。
+
+| 平台 | 开发产物 | 使用范围 |
+| --- | --- | --- |
+| Windows | NSIS 安装程序 | 桌面工作台 |
+| macOS | .app 压缩包 | Apple 芯片桌面工作台 |
+| Linux | .deb | Ubuntu 24.04 x86_64 桌面工作台 |
+| Android | 调试 APK | 手机编辑器 |
+| iOS | 模拟器和未签名设备版 .app 压缩包 | iPhone 和 iPad |
+| HarmonyOS NEXT | 未签名 HAP | 手机和平板开发工程 |
+
+手机编辑器使用本地 WebView 和系统文件选择器。可一次选入多张 JPEG、PNG，逐张预览和保存 JPEG。支持标准水印、黑框、机身合成、题注和按住对比原图。机型自动匹配和手动选择共用桌面机身清单。竖图时机身逆时针旋转，原图拼在右侧。
+
+手机端独立使用 Canvas 渲染。标准水印和黑框将原图长边限制在 3840 像素以内，机身合成按素材尺寸输出。导出不会复制原文件的 EXIF。桌面的模板源码编辑、PNG 签名及批量导出暂未移植。HEIC 转换目前只在 macOS 桌面端提供。
 
 ## 下载
 
@@ -147,7 +164,8 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 │   └── logo.ico            保留的 Windows 图标素材
 ├── tools/
 │   └── gen_style_schema.py 生成前后端共享的模板精调参数表（仅代码生成脚本）
-└── .github/workflows/      CI 与 macOS / Windows 打包流水线
+├── mobile/                 Android、iOS、HarmonyOS NEXT 和共用离线编辑器
+└── .github/workflows/      自动测试、开发构建与桌面发布
 ```
 
 ## 开发

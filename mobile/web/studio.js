@@ -7,6 +7,7 @@ for (const p of profiles) $("model").add(new Option(p.model, p.slug));
 
 let files = [], index = 0, mode = "white", photo, metadata, revision = 0, ready = false;
 let lastBody, saving = false;
+const captions = new WeakMap();
 const message = text => { $("status").textContent = text; };
 const refreshSave = () => { $("save").disabled = !ready || saving; };
 const normalize = text => (text || "").toUpperCase().replace(/[_ ]+/g, " ").trim();
@@ -112,7 +113,9 @@ async function render() {
       if (token !== revision) return;
       drawCamera(profile, image);
     } else {
-      const scale = Math.min(1, 3840 / Math.max(photo.naturalWidth, photo.naturalHeight));
+      // Reserve space for the caption and frame within a 16 MP canvas.
+      const scale = Math.min(1, 3840 / Math.max(photo.naturalWidth, photo.naturalHeight),
+        Math.sqrt(15500000 / ((photo.naturalWidth * 1.07) * (photo.naturalHeight + photo.naturalWidth * .14))));
       const w = Math.max(1, Math.round(photo.naturalWidth*scale));
       const h = Math.max(1, Math.round(photo.naturalHeight*scale));
       const band = Math.max(1, Math.round(w * .105));
@@ -135,7 +138,8 @@ async function selectPhoto(i) {
   ready = false;
   refreshSave();
   photo = null;
-  $("caption").value = "";
+  $("caption").value = captions.get(files[i]) || "";
+  $("caption").placeholder = "使用照片参数";
   $("empty").hidden = true;
   $("tools").hidden = false;
   canvas.hidden = $("original").hidden = true;
@@ -150,7 +154,10 @@ async function selectPhoto(i) {
     if (token !== revision) return;
     metadata = data || {};
     photo = image;
-    $("original").src = url;
+    $("original").replaceWith(image);
+    image.id = "original";
+    image.alt = "原图";
+    image.hidden = true;
     $("caption").placeholder = caption();
     const detected = cameraFor(metadata.Model);
     $("model").options[0].text = detected ? "自动 · " + detected.model : "按照片识别";
@@ -177,7 +184,11 @@ for (const button of document.querySelectorAll("[data-mode]")) {
     render();
   };
 }
-for (const id of ["model", "fit", "pair", "caption"]) $(id).oninput = render;
+for (const id of ["model", "fit", "pair"]) $(id).oninput = render;
+$("caption").oninput = () => {
+  captions.set(files[index], $("caption").value);
+  render();
+};
 $("compare").onpointerdown = event => {
   if (!ready) return;
   event.currentTarget.setPointerCapture(event.pointerId);
