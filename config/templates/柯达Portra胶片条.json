@@ -1,0 +1,39 @@
+[
+  {
+    "processor_name": "grain",
+    "amount": 0.1,
+    "seed": 21,
+    "monochrome_noise": true
+  },
+  {
+    "processor_name": "glow",
+    "radius": 12,
+    "intensity": 0.055,
+    "color": "#FFCF9A"
+  },
+  {
+    "processor_name": "vignette",
+    "amount": 0.15,
+    "radius": 0.72
+  },
+  {
+    "processor_name": "film_frame",
+    "film_color": "#2A1F16",
+    "hole_color": "#F4F3EE",
+    "text_color": "#E8A848",
+    "strip_ratio": 0.16,
+    "side_padding_ratio": 0.05,
+    "top_left": "KODAK PORTRA 400",
+    "top_right": "35 MM",
+    "bottom_left": "COLOR NEGATIVE",
+    "bottom_right": "12A"
+  },
+  {
+    "processor_name": "margin",
+    "color": "#F2EDE4",
+    "top_margin": "{{ [[vh(3.5), vw(3.5)] | min, 1] | max }}",
+    "right_margin": "{{ [[vh(3.5), vw(3.5)] | min, 1] | max }}",
+    "bottom_margin": "{{ [[vh(3.5), vw(3.5)] | min, 1] | max }}",
+    "left_margin": "{{ [[vh(3.5), vw(3.5)] | min, 1] | max }}"
+  }
+]

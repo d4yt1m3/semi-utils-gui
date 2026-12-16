@@ -50,6 +50,8 @@ export function ExportSettings({
         <Label className="text-xs font-medium">输出目录</Label>
         <div className="rounded-lg border border-studio-hairline bg-studio-raised px-3 py-2">
           <input
+            aria-label="输出目录"
+            aria-describedby={!outputFolder.trim() ? "output-folder-hint" : undefined}
             value={outputFolder}
             onChange={(event) => onOutputFolderChange(event.target.value)}
             placeholder="尚未选择输出目录"
@@ -57,21 +59,26 @@ export function ExportSettings({
             className="w-full bg-transparent font-mono text-[11px] text-foreground/90 outline-none placeholder:text-muted-foreground/60"
           />
         </div>
+        {!outputFolder.trim() && (
+          <p id="output-folder-hint" className="text-xs leading-relaxed text-muted-foreground">
+            请先选择输出目录。批量导出的照片将保存到该目录。
+          </p>
+        )}
         <div className="flex items-center gap-2">
           <Button
-            variant="outline"
+            variant={outputFolder.trim() ? "outline" : "default"}
             size="sm"
             onClick={onPickFolder}
             className="h-7 flex-1 gap-1.5 text-[11px]"
           >
             <FolderSearch className="size-3.5" />
-            选择
+            选择输出目录
           </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={onRevealFolder}
-            disabled={!outputFolder}
+            disabled={!outputFolder.trim()}
             className="h-7 flex-1 gap-1.5 text-[11px]"
           >
             <FolderOpen className="size-3.5" />

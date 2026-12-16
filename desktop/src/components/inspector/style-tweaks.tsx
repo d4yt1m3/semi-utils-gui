@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Lock, Palette, RotateCcw, Unlock } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import type {
   PhotoPalette,
   StyleOverrides,
 } from "@/lib/types";
+import { readPreference, togglePreference, writePreference } from "@/lib/studio-preferences";
 import { cn } from "@/lib/utils";
 
 export type EditScope = "global" | "photo";
@@ -73,6 +74,30 @@ function Row({
         className="mt-0.5 shrink-0"
       />
     </div>
+  );
+}
+
+const COLLAPSED_KEY = "semi-utils-collapsed-style-groups";
+
+function StyleGroup({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(() => !readPreference(COLLAPSED_KEY).includes(label));
+
+  return (
+    <details open={open} onToggle={(event) => {
+      const next = event.currentTarget.open;
+      if (next === open) return;
+      setOpen(next);
+      const collapsed = readPreference(COLLAPSED_KEY);
+      if (collapsed.includes(label) === next) {
+        writePreference(COLLAPSED_KEY, togglePreference(collapsed, label));
+      }
+    }} className="rounded-md border border-studio-hairline px-2.5">
+      <summary aria-expanded={open}
+        className="cursor-pointer rounded py-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-ring">
+        {label}
+      </summary>
+      <div className="space-y-3 pb-2.5">{children}</div>
+    </details>
   );
 }
 
@@ -167,6 +192,7 @@ export function StyleTweaks({
       ) : null}
 
       {showCommonControls && <>
+      <StyleGroup label="画幅与配色">
       {/* Non-cropping social aspect ratio */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
@@ -265,6 +291,8 @@ export function StyleTweaks({
         </div>
       ) : null}
 
+      </StyleGroup>
+      <StyleGroup label="边框与文案">
       <div className="divide-y divide-studio-hairline">
         <Row
           label="圆角"
@@ -315,8 +343,9 @@ export function StyleTweaks({
           className="h-8 text-xs"
         />
       </div>
+      </StyleGroup>
       </>}
-      {children}
+      {children && <StyleGroup label="模板参数">{children}</StyleGroup>}
     </div>
   );
 }

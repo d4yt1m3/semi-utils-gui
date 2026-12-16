@@ -1,0 +1,146 @@
+[
+  {
+    "processor_name": "resize",
+    "scale": 0.48
+  },
+  {
+    "processor_name": "margin",
+    "color": "#CDCDCD",
+    "top_margin": "{{ [[vh(0.12), vw(0.12)] | min, 1] | max }}",
+    "right_margin": "{{ [[vh(0.12), vw(0.12)] | min, 1] | max }}",
+    "bottom_margin": "{{ [[vh(0.12), vw(0.12)] | min, 1] | max }}",
+    "left_margin": "{{ [[vh(0.12), vw(0.12)] | min, 1] | max }}"
+  },
+  {
+    "processor_name": "margin",
+    "color": "#111111",
+    "top_margin": 0,
+    "right_margin": 0,
+    "bottom_margin": "{{ [[vh(3), vw(3)] | min, 1] | max }}",
+    "left_margin": 0
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "01A",
+    "color": "#FFFFFF",
+    "height": "{{ [[vh(1.15), vw(1.15)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "Roboto-Bold.ttf"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      3,
+      4
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "left",
+    "offsets": "{{ [[0,0], [[vh(-0.7), vw(-0.7)] | min, [vh(0.8), vw(0.8)] | min]] }}"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "02A",
+    "color": "#FFFFFF",
+    "height": "{{ [[vh(1.15), vw(1.15)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "Roboto-Bold.ttf"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      3,
+      6
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "left",
+    "offsets": "{{ [[0,0], [[vh(-0.7), vw(-0.7)] | min, [vh(0.8), vw(0.8)] | min]] }}"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "03A",
+    "color": "#FFFFFF",
+    "height": "{{ [[vh(1.15), vw(1.15)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "Roboto-Bold.ttf"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      3,
+      8
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "left",
+    "offsets": "{{ [[0,0], [[vh(-0.7), vw(-0.7)] | min, [vh(0.8), vw(0.8)] | min]] }}"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "04A",
+    "color": "#FFFFFF",
+    "height": "{{ [[vh(1.15), vw(1.15)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "Roboto-Bold.ttf"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      3,
+      10
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "left",
+    "offsets": "{{ [[0,0], [[vh(-0.7), vw(-0.7)] | min, [vh(0.8), vw(0.8)] | min]] }}"
+  },
+  {
+    "processor_name": "concat",
+    "select": [
+      5,
+      7
+    ],
+    "direction": "horizontal",
+    "alignment": "center",
+    "spacing": "{{ [[vh(0.35), vw(0.35)] | min, 1] | max }}",
+    "background_color": "#CDCDCD"
+  },
+  {
+    "processor_name": "concat",
+    "select": [
+      9,
+      11
+    ],
+    "direction": "horizontal",
+    "alignment": "center",
+    "spacing": "{{ [[vh(0.35), vw(0.35)] | min, 1] | max }}",
+    "background_color": "#CDCDCD"
+  },
+  {
+    "processor_name": "concat",
+    "select": [
+      12,
+      13
+    ],
+    "direction": "vertical",
+    "alignment": "center",
+    "spacing": "{{ [[vh(0.35), vw(0.35)] | min, 1] | max }}",
+    "background_color": "#CDCDCD"
+  },
+  {
+    "processor_name": "margin",
+    "color": "#111111",
+    "top_margin": "{{ [[vh(3), vw(3)] | min, 1] | max }}",
+    "right_margin": "{{ [[vh(3), vw(3)] | min, 1] | max }}",
+    "bottom_margin": "{{ [[vh(2), vw(2)] | min, 1] | max }}",
+    "left_margin": "{{ [[vh(3), vw(3)] | min, 1] | max }}"
+  },
+  {
+    "processor_name": "grain",
+    "amount": 0.05,
+    "seed": 44,
+    "monochrome_noise": true
+  },
+  {
+    "processor_name": "vignette",
+    "amount": 0.1,
+    "radius": 0.78
+  }
+]

@@ -1,0 +1,70 @@
+[
+  {
+    "processor_name": "monochrome",
+    "mode": "luma",
+    "amount": 1.0,
+    "tint_color": "#E3E6F0"
+  },
+  {
+    "processor_name": "grain",
+    "amount": 0.16,
+    "seed": 3
+  },
+  {
+    "processor_name": "vignette",
+    "amount": 0.25,
+    "radius": 0.82
+  },
+  {
+    "processor_name": "margin",
+    "color": "#F2F2EF",
+    "top_margin": "{{ [[vh(3.6), vw(3.6)] | min, 1] | max }}",
+    "right_margin": "{{ [[vh(3.6), vw(3.6)] | min, 1] | max }}",
+    "bottom_margin": "{{ [[vh(5.2), vw(5.2)] | min, 1] | max }}",
+    "left_margin": "{{ [[vh(3.6), vw(3.6)] | min, 1] | max }}"
+  },
+  {
+    "processor_name": "margin",
+    "color": "#0E0E10",
+    "top_margin": "{{ [[vh(2.4), vw(2.4)] | min, 1] | max }}",
+    "right_margin": "{{ [[vh(2.4), vw(2.4)] | min, 1] | max }}",
+    "bottom_margin": "{{ [[vh(8.4), vw(8.4)] | min, 1] | max }}",
+    "left_margin": "{{ [[vh(2.4), vw(2.4)] | min, 1] | max }}"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "ILFORD  /  HP5 PLUS",
+    "color": "#FFFFFF",
+    "height": "{{ [[vh(2.0), vw(2.0)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "Roboto-Bold.ttf"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      5,
+      6
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "left",
+    "offsets": "{{ [[0,0], [[vh(-3.6), vw(-3.6)] | max, [vh(2.8), vw(2.8)] | min]] }}"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "ISO {{ (exif.ISO | default('400') | string | tojson)[1:-1] }}",
+    "color": "#B8B8B8",
+    "height": "{{ [[vh(1.4), vw(1.4)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "Roboto-Regular.ttf"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      7,
+      8
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "right",
+    "offsets": "{{ [[0,0], [[vh(3.6), vw(3.6)] | min, [vh(3.0), vw(3.0)] | min]] }}"
+  }
+]

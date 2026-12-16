@@ -1439,6 +1439,659 @@ pub fn glass_card(context: &mut PipelineContext, resources: &Resources) -> Resul
     Ok(())
 }
 
+// ===========================================================================
+// `camera_body` — the camera body / screen composite
+// ===========================================================================
+//
+// The body images and the screen coordinates are bundled in
+// `resources/camera_bodies` and come from two open source projects (see the
+// "致谢" section of the README). Every body PNG is a photograph of the camera
+// back with transparent surroundings; the screen is punched out of the body
+// and the photo is pasted underneath, so that it shows through the window.
+
+/// One entry of `resources/camera_bodies/catalog.json`.
+#[derive(Debug, Clone)]
+pub struct CameraBodyProfile {
+    /// The identifier used by the `body` parameter (`nikon_z9`).
+    pub slug: String,
+    /// The brand of the camera (`Nikon`).
+    pub brand: String,
+    /// The name shown to the user (`Nikon Z 9`).
+    pub model: String,
+    /// The file name of the PNG (relative to the catalogue directory).
+    pub image: String,
+    /// The width of the PNG.
+    pub width: u32,
+    /// The height of the PNG.
+    pub height: u32,
+    /// The four corners of the screen: top left, top right, bottom right and
+    /// bottom left (in PNG pixels).
+    pub quad: [(f64, f64); 4],
+    /// The corner radius of the screen in PNG pixels.
+    pub screen_radius: f64,
+    /// The crop factor of the photo (1.0 keeps the framing of the screen).
+    pub crop_factor: f64,
+    /// The largest allowed `body_scale`.
+    pub max_body_scale: f64,
+    /// The `Make` patterns of the EXIF auto match.
+    pub make_patterns: Vec<String>,
+    /// The `Model` patterns of the EXIF auto match.
+    pub model_patterns: Vec<String>,
+}
+
+impl CameraBodyProfile {
+    /// Reads a profile out of one catalogue entry.
+    fn from_json(value: &Json) -> Option<CameraBodyProfile> {
+        let object = value.as_object()?;
+        let quad_items = object.get("screen_quad")?.as_array()?;
+        if quad_items.len() != 4 {
+            return None;
+        }
+        let mut quad = [(0.0, 0.0); 4];
+        for (index, item) in quad_items.iter().enumerate() {
+            let pair = item.as_array()?;
+            quad[index] = (
+                pair.first()?.as_f64()?,
+                pair.get(1)?.as_f64()?,
+            );
+        }
+        let patterns = |key: &str| -> Vec<String> {
+            object
+                .get("exif")
+                .and_then(|exif| exif.get(key))
+                .and_then(|list| list.as_array())
+                .map(|list| {
+                    list.iter()
+                        .filter_map(|item| item.as_str())
+                        .map(|text| text.to_string())
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let number = |key: &str, default: f64| -> f64 {
+            object.get(key).and_then(|item| item.as_f64()).unwrap_or(default)
+        };
+        Some(CameraBodyProfile {
+            slug: object.get("slug")?.as_str()?.to_string(),
+            brand: object
+                .get("brand")
+                .and_then(|item| item.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            model: object
+                .get("model")
+                .and_then(|item| item.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            image: object.get("image")?.as_str()?.to_string(),
+            width: number("width", 0.0) as u32,
+            height: number("height", 0.0) as u32,
+            quad,
+            screen_radius: number("screen_radius", 0.0),
+            crop_factor: number("crop_factor", 1.0),
+            max_body_scale: number("max_body_scale", 1.0),
+            make_patterns: patterns("make_patterns"),
+            model_patterns: patterns("model_patterns"),
+        })
+    }
+
+    /// The bounding box of the screen in PNG pixels: `(left, top, width, height)`.
+    fn screen_rect(&self) -> (f64, f64, f64, f64) {
+        let left = self.quad.iter().map(|corner| corner.0).fold(f64::INFINITY, f64::min);
+        let top = self.quad.iter().map(|corner| corner.1).fold(f64::INFINITY, f64::min);
+        let right = self
+            .quad
+            .iter()
+            .map(|corner| corner.0)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let bottom = self
+            .quad
+            .iter()
+            .map(|corner| corner.1)
+            .fold(f64::NEG_INFINITY, f64::max);
+        (left, top, (right - left).max(0.0), (bottom - top).max(0.0))
+    }
+}
+
+/// The folders that may contain the bundled `camera_bodies` resource.
+///
+/// In development the resources live next to `config/`; an installed build
+/// places them next to the application (`camera_bodies/`).
+pub fn camera_bodies_dir(resources: &Resources) -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = vec![resources.resource_dir.join("camera_bodies")];
+    if let Some(parent) = resources.resource_dir.parent() {
+        candidates.push(parent.join("camera_bodies"));
+        candidates.push(
+            parent
+                .join("desktop")
+                .join("src-tauri")
+                .join("resources")
+                .join("camera_bodies"),
+        );
+    }
+    candidates.push(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join("camera_bodies"),
+    );
+    candidates
+        .into_iter()
+        .find(|dir| dir.join("catalog.json").is_file())
+}
+
+/// The parsed catalogue, cached per directory (the pipeline runs this node
+/// once per photo).
+fn camera_catalog(dir: &std::path::Path) -> Result<Arc<Vec<CameraBodyProfile>>, String> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, Arc<Vec<CameraBodyProfile>>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(hit) = cache.lock().ok().and_then(|map| map.get(dir).cloned()) {
+        return Ok(hit);
+    }
+
+    let path = dir.join("catalog.json");
+    let text = std::fs::read_to_string(&path)
+        .map_err(|err| format!("无法读取机身清单 {}: {err}", path.display()))?;
+    let parsed: Json = serde_json::from_str(&text)
+        .map_err(|err| format!("机身清单不是合法的 JSON: {err}"))?;
+    let items = parsed.as_array().ok_or("机身清单必须是数组")?;
+    let profiles: Vec<CameraBodyProfile> = items
+        .iter()
+        .filter_map(CameraBodyProfile::from_json)
+        .collect();
+    if profiles.is_empty() {
+        return Err(format!("机身清单为空: {}", path.display()));
+    }
+
+    let shared = Arc::new(profiles);
+    if let Ok(mut map) = cache.lock() {
+        map.insert(dir.to_path_buf(), Arc::clone(&shared));
+    }
+    Ok(shared)
+}
+
+/// The decoded body PNG, cached per file (a batch renders hundreds of photos
+/// with the very same body).
+fn camera_body_image(path: &std::path::Path) -> Result<Arc<Img>, String> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, Arc<Img>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(hit) = cache.lock().ok().and_then(|map| map.get(path).cloned()) {
+        return Ok(hit);
+    }
+    let image = crate::engine::io::load_image(path)?;
+    let shared = Arc::new(image);
+    if let Ok(mut map) = cache.lock() {
+        map.insert(path.to_path_buf(), Arc::clone(&shared));
+    }
+    Ok(shared)
+}
+
+/// Normalises an EXIF string (or a catalogue pattern) for the auto match.
+///
+/// The bundled patterns are the substring of the old regular expression
+/// (`^NIKON Z 9$` → `NIKON Z 9`); underscores and repeated spaces are folded
+/// so that `NIKON Z 6_2` and `NIKON Z6II` both compare equal to
+/// `NIKON Z 6 2` / `NIKON Z6II`.
+fn normalize_exif(text: &str) -> String {
+    text.replace(['^', '$'], "")
+        .replace('_', " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_uppercase()
+}
+
+/// `true` when the `Make` of the photo matches one of the patterns.
+fn make_matches(profile: &CameraBodyProfile, make: &str) -> bool {
+    if profile.make_patterns.is_empty() || make.trim().is_empty() {
+        return true;
+    }
+    profile
+        .make_patterns
+        .iter()
+        .any(|pattern| make.starts_with(&normalize_exif(pattern)))
+}
+
+/// Matches a photo (`Make` + `Model`) against the catalogue.
+///
+/// The catalogue only carries plain patterns (no regular expressions): a
+/// pattern is the *prefix* of the EXIF string, therefore an exact match wins
+/// over a prefix and the longest matching pattern wins among the prefixes
+/// (`NIKON Z 6` must not swallow `NIKON Z 6_2`).
+pub fn match_camera_body<'a>(
+    profiles: &'a [CameraBodyProfile],
+    make: &str,
+    model: &str,
+) -> Option<&'a CameraBodyProfile> {
+    let make = normalize_exif(make);
+    let model = normalize_exif(model);
+    if model.is_empty() {
+        return None;
+    }
+
+    best_model_match(profiles, &model, &make, true)
+        .or_else(|| best_model_match(profiles, &model, &make, false))
+        .or_else(|| {
+            profiles
+                .iter()
+                .find(|profile| !make.is_empty() && normalize_exif(&profile.model) == model)
+        })
+}
+
+/// The best catalogue entry for a normalised `Model` string.
+fn best_model_match<'a>(
+    profiles: &'a [CameraBodyProfile],
+    model: &str,
+    make: &str,
+    require_make: bool,
+) -> Option<&'a CameraBodyProfile> {
+    let mut winner: Option<(&'a CameraBodyProfile, (u8, usize))> = None;
+    for profile in profiles {
+        if require_make && !make_matches(profile, make) {
+            continue;
+        }
+        for pattern in &profile.model_patterns {
+            let pattern = normalize_exif(pattern);
+            if pattern.is_empty() {
+                continue;
+            }
+            let score = if model == pattern {
+                (2u8, pattern.len())
+            } else if let Some(rest) = model.strip_prefix(&pattern) {
+                // A prefix only matches on a word boundary: `NIKON Z 6` must
+                // not swallow `NIKON Z 600`.
+                let boundary = rest
+                    .chars()
+                    .next()
+                    .map(|ch| !ch.is_alphanumeric())
+                    .unwrap_or(true);
+                if !boundary {
+                    continue;
+                }
+                (1u8, pattern.len())
+            } else {
+                continue;
+            };
+            let better = match &winner {
+                None => true,
+                Some((_, current)) => score > *current,
+            };
+            if better {
+                winner = Some((profile, score));
+            }
+        }
+    }
+    winner.map(|(profile, _)| profile)
+}
+
+/// Finds a body by its slug, its source slug or its model name.
+fn find_camera_body<'a>(
+    profiles: &'a [CameraBodyProfile],
+    body: &str,
+) -> Option<&'a CameraBodyProfile> {
+    let wanted = normalize_exif(body);
+    profiles.iter().find(|profile| {
+        let slug = profile.slug.to_uppercase();
+        let model = normalize_exif(&profile.model);
+        slug == wanted || model == wanted || slug.replace('_', " ") == wanted
+    })
+}
+
+/// Masks `image` with a rounded rectangle: everything outside the rectangle
+/// becomes transparent (anti-aliased over one pixel).
+fn mask_rounded_rect(
+    image: &mut Img,
+    left: u32,
+    top: u32,
+    width: u32,
+    height: u32,
+    radius: f32,
+    keep_inside: bool,
+) {
+    if width == 0 || height == 0 {
+        return;
+    }
+    let w = width as f32;
+    let h = height as f32;
+    for local_y in 0..height {
+        let y = top + local_y;
+        if y >= image.height {
+            break;
+        }
+        for local_x in 0..width {
+            let x = left + local_x;
+            if x >= image.width {
+                break;
+            }
+            let coverage = if radius > 0.0 {
+                let distance =
+                    film_rounded_box_sdf(local_x as f32 + 0.5, local_y as f32 + 0.5, w, h, radius);
+                (0.5 - distance).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            let factor = if keep_inside { coverage } else { 1.0 - coverage };
+            let index = (y as usize * image.width as usize + x as usize) * 4;
+            image.data[index + 3] =
+                ((image.data[index + 3] as f32) * factor).round().clamp(0.0, 255.0) as u8;
+        }
+    }
+}
+
+/// The source rectangle that `photo_fit: "cover"` crops out of a photo.
+///
+/// Returns `(left, top, width, height)` in **source** pixels: the largest
+/// centred rectangle of the photo whose aspect ratio matches the screen
+/// (`window_w` × `window_h`). A `crop_factor` above 1 tightens the crop (a zoom
+/// in); values at or below 1 keep the whole photo available.
+fn cover_crop(
+    source_w: f64,
+    source_h: f64,
+    window_w: u32,
+    window_h: u32,
+    crop_factor: f64,
+) -> (f64, f64, f64, f64) {
+    let source_w = source_w.max(1.0);
+    let source_h = source_h.max(1.0);
+    let target_ratio = window_w.max(1) as f64 / window_h.max(1) as f64;
+    let crop_scale = if crop_factor.is_finite() {
+        crop_factor.max(0.01)
+    } else {
+        1.0
+    };
+    // The usable part of the photo: `crop_factor > 1` trims it down, values
+    // below 1 cannot grow it past the photo itself.
+    let usable_w = (source_w / crop_scale).clamp(1.0, source_w);
+    let usable_h = (source_h / crop_scale).clamp(1.0, source_h);
+
+    let (visible_w, visible_h) = if usable_w / usable_h > target_ratio {
+        // The photo is wider than the screen: keep the full height.
+        ((usable_h * target_ratio).min(source_w), usable_h)
+    } else {
+        // The photo is taller than the screen: keep the full width.
+        (usable_w, (usable_w / target_ratio).min(source_h))
+    };
+
+    (
+        (source_w - visible_w) / 2.0,
+        (source_h - visible_h) / 2.0,
+        visible_w,
+        visible_h,
+    )
+}
+
+/// `camera_body` — composites the photo into the screen of a camera body image.
+///
+/// | Parameter | Meaning |
+/// |-----------|---------|
+/// | `body` | The slug of the body (`nikon_z9`); empty reads the EXIF of the photo |
+/// | `photo_fit` | `cover` (fill the screen) or `contain` (letterbox) |
+/// | `background` | The paper colour of the card |
+/// | `padding` | The margin around the body (% of the body width) |
+/// | `body_scale` | The scale of the card (capped by the `max_body_scale` of the profile) |
+/// | `screen_radius` | Overrides the corner radius of the screen (in PNG pixels) |
+/// | `caption` | The caption under the body (Jinja is rendered by the template layer) |
+/// | `compare` | Shows the original photo under the card |
+/// | `aspect` | Pads the card to a poster ratio (`4:5`) |
+pub fn camera_body(context: &mut PipelineContext, resources: &Resources) -> Result<(), String> {
+    let dir = camera_bodies_dir(resources).ok_or_else(|| {
+        "找不到相机机身资源目录 (camera_bodies/catalog.json)".to_string()
+    })?;
+    let profiles = camera_catalog(&dir)?;
+
+    let requested = context
+        .get_str("body")
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty());
+
+    let exif = context.get_exif();
+    let exif_str = |key: &str| -> String {
+        exif.get(key)
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+            .to_string()
+    };
+
+    let profile = match requested {
+        Some(body) => find_camera_body(&profiles, &body).ok_or_else(|| {
+            format!("未知的相机机身: {body}（可用的机型见 camera_bodies/catalog.json）")
+        })?,
+        None => {
+            let make = exif_str("Make");
+            let model = {
+                let camera = exif_str("CameraModelName");
+                if camera.trim().is_empty() {
+                    exif_str("Model")
+                } else {
+                    camera
+                }
+            };
+            match_camera_body(&profiles, &make, &model).ok_or_else(|| {
+                let shown = if model.trim().is_empty() {
+                    "照片没有相机机型 EXIF".to_string()
+                } else {
+                    format!("照片的机型是 {model}")
+                };
+                format!("未识别到机型（{shown}），请手动指定 body 参数")
+            })?
+        }
+    };
+
+    let background = context.get_color("background", [0xF4, 0xF2, 0xED, 255])?;
+    let letterbox = context.get_color("letterbox", [0x00, 0x00, 0x00, 255])?;
+    let photo_fit = context
+        .get_str("photo_fit")
+        .unwrap_or_else(|| "cover".to_string())
+        .to_ascii_lowercase();
+    let padding = context.get_float("padding", 8.0).clamp(0.0, 40.0);
+    let scale = {
+        let max_scale = profile.max_body_scale.max(1.0);
+        context
+            .get_float("body_scale", 1.0)
+            .clamp(0.2, max_scale.min(4.0))
+    };
+    let radius = context
+        .get("screen_radius")
+        .and_then(|value| value.as_f64().or_else(|| value.as_str()?.trim().parse::<f64>().ok()))
+        .unwrap_or(profile.screen_radius)
+        .max(0.0);
+    let caption = context.get_str("caption").unwrap_or_default();
+    let caption = caption
+        .replace("{model}", &profile.model)
+        .replace("{brand}", &profile.brand)
+        .trim()
+        .to_string();
+    let aspect = context.get_str("aspect").unwrap_or_default();
+
+    let body_path = dir.join(&profile.image);
+    let body_source = camera_body_image(&body_path)?;
+
+    let body_width = ((profile.width as f64) * scale).round().max(1.0) as u32;
+    let body_height = ((profile.height as f64) * scale).round().max(1.0) as u32;
+    let body_image = if body_source.width == body_width && body_source.height == body_height {
+        (*body_source).clone()
+    } else {
+        body_source.resize(body_width, body_height)
+    };
+
+    let margin = ((body_width as f64) * padding / 100.0).round().max(0.0) as u32;
+    // The caption sits in the bottom margin of the card; a long caption grows
+    // the margin instead of overlapping the camera.
+    let caption_height = if caption.is_empty() {
+        0
+    } else {
+        (context.get_float("caption_height", 2.6).clamp(1.0, 12.0)
+            * (body_height as f64)
+            / 100.0)
+            .round()
+            .max(8.0) as u32
+    };
+    let bottom_margin = if caption.is_empty() {
+        margin
+    } else {
+        margin.max(caption_height + (caption_height / 2).max(4))
+    };
+
+    let (quad_left, quad_top, quad_width, quad_height) = profile.screen_rect();
+    let screen_x = margin + (quad_left * scale).round() as u32;
+    let screen_y = margin + (quad_top * scale).round() as u32;
+    let screen_w = (quad_width * scale).round().max(1.0) as u32;
+    let screen_h = (quad_height * scale).round().max(1.0) as u32;
+    let screen_radius = (radius * scale) as f32;
+
+    // The photo bleeds a little under the opaque bezel so that no seam shows
+    // between the punched window and the body (see `web/app.js` of
+    // see-through-camera).
+    let bleed = 2u32;
+    let window_w = screen_w + bleed * 2;
+    let window_h = screen_h + bleed * 2;
+
+    let buffer = context.get_buffer()?;
+    let mut result: Buffer = Vec::with_capacity(buffer.len());
+
+    for photo in buffer {
+        let card_width = body_width + margin * 2;
+        let card_height = body_height + margin + bottom_margin;
+        let mut canvas = Img::new(card_width, card_height, background);
+
+        // 1. The window: the photo, fitted into the screen of the camera.
+        let mut window = Img::new(window_w, window_h, letterbox);
+        let crop = profile.crop_factor.max(0.01);
+        let source_w = photo.width.max(1) as f64;
+        let source_h = photo.height.max(1) as f64;
+
+        if photo_fit == "contain" {
+            // Contain: scale the whole photo until it fits the screen and
+            // centre it, so the window shows the letterbox around it. A
+            // `crop_factor` above 1 zooms the photo in (the window then clips
+            // it) instead of squashing the aspect ratio.
+            let fit = (screen_w as f64 / source_w).min(screen_h as f64 / source_h);
+            let factor = (fit * crop).min(fit * 4.0);
+            let fitted_w = (source_w * factor).round().max(1.0) as u32;
+            let fitted_h = (source_h * factor).round().max(1.0) as u32;
+            let fitted = photo.resize(fitted_w, fitted_h);
+            window.paste(
+                &fitted,
+                (window_w as i64 - fitted_w as i64) / 2,
+                (window_h as i64 - fitted_h as i64) / 2,
+            );
+        } else {
+            // Cover: crop the largest source rectangle that matches the
+            // aspect ratio of the window (centred on the photo) and scale it
+            // to the window in a single pass, so the screen is filled without
+            // stretching the photo.
+            let (left, top, visible_w, visible_h) =
+                cover_crop(source_w, source_h, window_w, window_h, crop);
+            let fitted =
+                photo.resize_crop_bilinear(left, top, visible_w, visible_h, window_w, window_h);
+            window.paste(&fitted, 0, 0);
+        }
+
+        mask_rounded_rect(
+            &mut window,
+            0,
+            0,
+            window_w,
+            window_h,
+            screen_radius + bleed as f32,
+            true,
+        );
+
+        // 2. The body, with the screen punched out at exactly the profile quad.
+        let mut body_layer = body_image.clone();
+        mask_rounded_rect(
+            &mut body_layer,
+            screen_x - margin,
+            screen_y - margin,
+            screen_w,
+            screen_h,
+            screen_radius,
+            false,
+        );
+
+        // 3. Sandwich: background → photo → body.
+        canvas.paste_masked(&window, screen_x as i64 - bleed as i64, screen_y as i64 - bleed as i64);
+        canvas.paste_masked(&body_layer, margin as i64, margin as i64);
+
+        // 4. The caption, centred in the bottom margin of the card.
+        if !caption.is_empty() {
+            let font_path = context.get_str("caption_font");
+            let font = crate::engine::fonts::load_font(
+                font_path.as_deref(),
+                &resources.fonts_dir,
+            )?;
+            let color = context.get_color("caption_color", [0x8A, 0x85, 0x80, 255])?;
+            let size = context
+                .get_float("caption_size", 100.0)
+                .clamp(25.0, 300.0);
+            let height = ((caption_height as f64) * size / 100.0)
+                .round()
+                .clamp(1.0, 4096.0) as u32;
+            if let Some(text) = render_trimmed_text(&caption, &font, height, color) {
+                let text = if text.width > card_width.saturating_sub(margin * 2).max(1) {
+                    let width = card_width.saturating_sub(margin * 2).max(1);
+                    let scaled = (u64::from(height) * u64::from(width)
+                        / u64::from(text.width.max(1)))
+                    .max(1) as u32;
+                    text.resize(width, scaled)
+                } else {
+                    text
+                };
+                let x = (card_width as i64 - text.width as i64) / 2;
+                let band_top = card_height - bottom_margin;
+                let y = band_top as i64
+                    + ((bottom_margin as i64 - text.height as i64) / 2).max(0);
+                canvas.paste_masked(&text, x, y);
+            }
+        }
+
+        // 5. The original photo under the card (the comparison view).
+        let card = if context.get_bool("compare", false) {
+            let gap = ((card_width as f64) * context.get_float("compare_gap", 3.0).clamp(0.0, 20.0)
+                / 100.0)
+                .round()
+                .max(0.0) as u32;
+            let compare_w = card_width;
+            let compare_h = ((photo.height as f64) * compare_w as f64 / photo.width.max(1) as f64)
+                .round()
+                .max(1.0) as u32;
+            let fitted = photo.resize(compare_w, compare_h);
+            let mut tall = Img::new(card_width, card_height + gap + compare_h, background);
+            tall.paste_masked(&canvas, 0, 0);
+            tall.paste_masked(&fitted, 0, (card_height + gap) as i64);
+            tall
+        } else {
+            canvas
+        };
+
+        // 6. Grow the card to the requested poster aspect ratio (the card is
+        //    centred vertically, the extra space keeps the paper colour).
+        let card = if aspect.is_empty() {
+            card
+        } else {
+            let target = aspect.split_once(':').and_then(|(width, height)| {
+                let width = width.trim().parse::<f64>().ok()?;
+                let height = height.trim().parse::<f64>().ok()?;
+                (width > 0.0 && height > 0.0).then(|| {
+                    ((card.width as f64) * height / width).round() as u32
+                })
+            });
+            match target {
+                Some(target) if target > card.height => {
+                    let mut poster = Img::new(card.width, target, background);
+                    poster.paste_masked(&card, 0, ((target - card.height) / 2) as i64);
+                    poster
+                }
+                _ => card,
+            }
+        };
+
+        result.push(Arc::new(card));
+    }
+
+    context.update_buffer(result);
+    Ok(())
+}
+
 /// `signature` — stamps a transparent PNG signature onto the photo.
 ///
 /// The signature is *independent* of the visual template: it is always the
@@ -1575,9 +2228,623 @@ fn carries_placement(inline: &Option<serde_json::Map<String, Json>>) -> bool {
         .unwrap_or(false)
 }
 
+// ---------------------------------------------------------------------------
+// Pixel-level visual effects.
+// ---------------------------------------------------------------------------
+
+/// A tiny deterministic xorshift64 PRNG (no external crate).
+///
+/// The seed is scrambled in the constructor so that `seed = 0` does not
+/// collapse into xorshift's fixed point.
+struct XorShift64(u64);
+
+impl XorShift64 {
+    fn new(seed: u64) -> Self {
+        XorShift64(
+            seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                .wrapping_add(0xD1B5_4A32_D192_ED03),
+        )
+    }
+
+    #[inline]
+    fn next_u32(&mut self) -> u32 {
+        let mut x = self.0;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        (x >> 32) as u32
+    }
+
+    /// Uniform float in `[0, 1)`.
+    #[inline]
+    fn next_f32(&mut self) -> f32 {
+        (self.next_u32() >> 8) as f32 / 16_777_216.0
+    }
+}
+
+#[inline]
+fn clamp_u8(value: f32) -> u8 {
+    value.clamp(0.0, 255.0).round() as u8
+}
+
+#[inline]
+fn luma709(r: f32, g: f32, b: f32) -> f32 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/// `monochrome` — converts the image to grayscale, sepia or a tinted tone.
+pub fn monochrome(context: &mut PipelineContext) -> Result<(), String> {
+    let mode = context
+        .get_str("mode")
+        .unwrap_or_else(|| "luma".to_string())
+        .to_ascii_lowercase();
+    let amount = context.get_float("amount", 1.0).clamp(0.0, 1.0) as f32;
+    let has_tint = context.get("tint_color").is_some();
+    let tint = context.get_color("tint_color", [0, 0, 0, 0])?;
+
+    let buffer = context.get_buffer()?;
+    let mut result: Buffer = Vec::new();
+    for image in buffer {
+        let mut out = (*image).clone();
+        out.data.par_chunks_exact_mut(4).for_each(|px| {
+            let r = px[0] as f32;
+            let g = px[1] as f32;
+            let b = px[2] as f32;
+            let (tr, tg, tb) = match mode.as_str() {
+                "desaturate" => {
+                    // HSL lightness: keeps the perceived brightness of the pixel.
+                    let max = r.max(g).max(b);
+                    let min = r.min(g).min(b);
+                    let l = (max + min) * 0.5;
+                    (l, l, l)
+                }
+                "sepia" => (
+                    0.393 * r + 0.769 * g + 0.189 * b,
+                    0.349 * r + 0.686 * g + 0.168 * b,
+                    0.272 * r + 0.534 * g + 0.131 * b,
+                ),
+                _ => {
+                    let l = luma709(r, g, b);
+                    (l, l, l)
+                }
+            };
+            let mut nr = r + (tr - r) * amount;
+            let mut ng = g + (tg - g) * amount;
+            let mut nb = b + (tb - b) * amount;
+            if has_tint {
+                // Multiply blend ("正片叠底") so a dark tint cools the shadows.
+                nr *= tint[0] as f32 / 255.0;
+                ng *= tint[1] as f32 / 255.0;
+                nb *= tint[2] as f32 / 255.0;
+            }
+            px[0] = clamp_u8(nr);
+            px[1] = clamp_u8(ng);
+            px[2] = clamp_u8(nb);
+        });
+        result.push(Arc::new(out));
+    }
+
+    context.update_buffer(result);
+    Ok(())
+}
+
+/// `scanlines` — darkens every `spacing`-th row (or column).
+pub fn scanlines(context: &mut PipelineContext) -> Result<(), String> {
+    let spacing = context.get_int("spacing", 3).max(1) as usize;
+    let opacity = context.get_float("opacity", 0.18).clamp(0.0, 1.0) as f32;
+    let vertical = context
+        .get_str("direction")
+        .map(|direction| direction.eq_ignore_ascii_case("vertical"))
+        .unwrap_or(false);
+    let factor = 1.0 - opacity;
+
+    let buffer = context.get_buffer()?;
+    let mut result: Buffer = Vec::new();
+    for image in buffer {
+        let width = image.width as usize;
+        if width == 0 || image.height == 0 {
+            result.push(image);
+            continue;
+        }
+        let mut out = (*image).clone();
+        out.data
+            .par_chunks_exact_mut(4)
+            .enumerate()
+            .for_each(|(idx, px)| {
+                let line = if vertical { idx % width } else { idx / width };
+                if line % spacing == 0 {
+                    px[0] = clamp_u8(px[0] as f32 * factor);
+                    px[1] = clamp_u8(px[1] as f32 * factor);
+                    px[2] = clamp_u8(px[2] as f32 * factor);
+                }
+            });
+        result.push(Arc::new(out));
+    }
+
+    context.update_buffer(result);
+    Ok(())
+}
+
+/// `glitch` — shifts random horizontal bands, with per-channel offsets.
+pub fn glitch(context: &mut PipelineContext) -> Result<(), String> {
+    let intensity = context.get_float("intensity", 0.3).clamp(0.0, 1.0) as f32;
+    let seed = context.get_int("seed", 0) as u64;
+    let bands = context.get_int("bands", 6).clamp(1, 40) as usize;
+
+    let buffer = context.get_buffer()?;
+    let mut result: Buffer = Vec::new();
+    for image in buffer {
+        let w = image.width as i64;
+        let h = image.height as i64;
+        if w == 0 || h == 0 {
+            result.push(image);
+            continue;
+        }
+
+        let mut rng = XorShift64::new(seed ^ 0xA5A5_5A5A);
+        let mut offsets: Vec<[i64; 3]> = vec![[0; 3]; h as usize];
+        let max_shift = (intensity * w as f32 * 0.25).round() as i64;
+        let max_band = ((h as f32 / 6.0).round() as i64).max(1);
+        let jitter = |rng: &mut XorShift64| -> i64 {
+            if max_shift > 0 {
+                ((rng.next_f32() * 2.0 - 1.0) * (max_shift as f32 * 0.35)).round() as i64
+            } else {
+                0
+            }
+        };
+
+        for _ in 0..bands {
+            let y0 = (rng.next_u32() as i64) % h;
+            let band_h = 1 + (rng.next_u32() as i64) % max_band;
+            let base = if max_shift > 0 {
+                ((rng.next_f32() * 2.0 - 1.0) * max_shift as f32).round() as i64
+            } else {
+                0
+            };
+            // Different offsets per channel give the chromatic-aberration look.
+            let shift = [base + jitter(&mut rng), base + jitter(&mut rng), base + jitter(&mut rng)];
+            let end = (y0 + band_h).min(h);
+            for row in y0..end {
+                offsets[row as usize] = shift;
+            }
+        }
+
+        let src = &image.data;
+        let stride = (w as usize) * 4;
+        let mut out = (*image).clone();
+        out.data
+            .par_chunks_exact_mut(stride)
+            .enumerate()
+            .for_each(|(y, row)| {
+                let shift = offsets[y];
+                if shift == [0, 0, 0] {
+                    return;
+                }
+                for x in 0..(w as usize) {
+                    let dst = x * 4;
+                    for channel in 0..3 {
+                        let src_x = (x as i64 - shift[channel]).clamp(0, w - 1) as usize;
+                        row[dst + channel] = src[y * stride + src_x * 4 + channel];
+                    }
+                }
+            });
+        result.push(Arc::new(out));
+    }
+
+    context.update_buffer(result);
+    Ok(())
+}
+
+/// `grain` — adds deterministic film-like noise.
+pub fn grain(context: &mut PipelineContext) -> Result<(), String> {
+    let amount = context.get_float("amount", 0.12).clamp(0.0, 1.0) as f32;
+    let seed = context.get_int("seed", 0) as u64;
+    let monochrome_noise = context.get_bool("monochrome_noise", true);
+    let amplitude = amount * 255.0;
+
+    let buffer = context.get_buffer()?;
+    let mut result: Buffer = Vec::new();
+    for image in buffer {
+        let width = image.width as usize;
+        let height = image.height as usize;
+        if width == 0 || height == 0 {
+            result.push(image);
+            continue;
+        }
+        let stride = width * 4;
+        let mut out = (*image).clone();
+        // One RNG per row keeps the result identical regardless of thread count.
+        out.data
+            .par_chunks_exact_mut(stride)
+            .enumerate()
+            .for_each(|(y, row)| {
+                let mut rng = XorShift64::new(seed ^ (y as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+                for x in 0..width {
+                    let dst = x * 4;
+                    if monochrome_noise {
+                        let delta = (rng.next_f32() - 0.5) * 2.0 * amplitude;
+                        row[dst] = clamp_u8(row[dst] as f32 + delta);
+                        row[dst + 1] = clamp_u8(row[dst + 1] as f32 + delta);
+                        row[dst + 2] = clamp_u8(row[dst + 2] as f32 + delta);
+                    } else {
+                        for channel in 0..3 {
+                            let delta = (rng.next_f32() - 0.5) * 2.0 * amplitude;
+                            row[dst + channel] = clamp_u8(row[dst + channel] as f32 + delta);
+                        }
+                    }
+                }
+            });
+        result.push(Arc::new(out));
+    }
+
+    context.update_buffer(result);
+    Ok(())
+}
+
+/// `glow` — blooms the bright areas of the image.
+pub fn glow(context: &mut PipelineContext) -> Result<(), String> {
+    let radius = context.get_int("radius", 20).clamp(1, 100) as f32;
+    let intensity = context.get_float("intensity", 0.5).clamp(0.0, 1.0) as f32;
+    let has_color = context.get("color").is_some();
+    let color = context.get_color("color", [255, 255, 255, 255])?;
+    let threshold = 0.6 * 255.0;
+
+    let buffer = context.get_buffer()?;
+    let mut result: Buffer = Vec::new();
+    for image in buffer {
+        let width = image.width;
+        let height = image.height;
+        if width == 0 || height == 0 {
+            result.push(image);
+            continue;
+        }
+
+        // Bright-pass: keep only pixels above the luminance threshold.
+        let mut bright = Img::new(width, height, [0, 0, 0, 0]);
+        bright
+            .data
+            .par_chunks_exact_mut(4)
+            .enumerate()
+            .for_each(|(idx, px)| {
+                let base = idx * 4;
+                let l = luma709(
+                    image.data[base] as f32,
+                    image.data[base + 1] as f32,
+                    image.data[base + 2] as f32,
+                );
+                if l >= threshold {
+                    if has_color {
+                        px[0] = color[0];
+                        px[1] = color[1];
+                        px[2] = color[2];
+                    } else {
+                        px[0] = image.data[base];
+                        px[1] = image.data[base + 1];
+                        px[2] = image.data[base + 2];
+                    }
+                    px[3] = 255;
+                }
+            });
+        let blurred = bright.gaussian_blur(radius);
+
+        let mut out = (*image).clone();
+        out.data
+            .par_chunks_exact_mut(4)
+            .enumerate()
+            .for_each(|(idx, px)| {
+                let base = idx * 4;
+                px[0] = clamp_u8(px[0] as f32 + blurred.data[base] as f32 * intensity);
+                px[1] = clamp_u8(px[1] as f32 + blurred.data[base + 1] as f32 * intensity);
+                px[2] = clamp_u8(px[2] as f32 + blurred.data[base + 2] as f32 * intensity);
+            });
+        result.push(Arc::new(out));
+    }
+
+    context.update_buffer(result);
+    Ok(())
+}
+
+/// FNV-1a hash used to derive a per-side seed.
+fn hash_side(side: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in side.bytes() {
+        hash ^= byte as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+/// `torn_edge` — carves a ragged paper edge with a transparent border.
+pub fn torn_edge(context: &mut PipelineContext) -> Result<(), String> {
+    let side = context
+        .get_str("side")
+        .unwrap_or_else(|| "bottom".to_string())
+        .to_ascii_lowercase();
+    let depth = context.get_float("depth", 0.03).clamp(0.005, 0.15) as f32;
+    let seed = context.get_int("seed", 0) as u64;
+    let paper = context.get_color("paper_color", [0xFC, 0xFA, 0xF3, 255])?;
+
+    let sides: Vec<&str> = match side.as_str() {
+        "all" => vec!["top", "bottom", "left", "right"],
+        "top" | "bottom" | "left" | "right" => vec![side.as_str()],
+        _ => vec!["bottom"],
+    };
+
+    let buffer = context.get_buffer()?;
+    let mut result: Buffer = Vec::new();
+    for image in buffer {
+        let w = image.width as i64;
+        let h = image.height as i64;
+        if w == 0 || h == 0 {
+            result.push(image);
+            continue;
+        }
+        let mut out = (*image).clone();
+
+        for &current in &sides {
+            let horizontal = current == "top" || current == "bottom";
+            let edge_len = if horizontal { w } else { h };
+            let depth_px = ((depth * edge_len as f32).round() as i64).max(1);
+
+            // Seed-driven multi-frequency sine profile: a deterministic ragged edge.
+            let mut rng = XorShift64::new(seed ^ hash_side(current));
+            let f1 = 2.0 + rng.next_f32() * 4.0;
+            let f2 = 6.0 + rng.next_f32() * 6.0;
+            let f3 = 13.0 + rng.next_f32() * 10.0;
+            let p1 = rng.next_f32() * std::f32::consts::TAU;
+            let p2 = rng.next_f32() * std::f32::consts::TAU;
+            let p3 = rng.next_f32() * std::f32::consts::TAU;
+            let inv_len = 1.0 / edge_len.max(1) as f32;
+
+            let profile = |pos: i64| -> (i64, i64) {
+                let t = pos as f32 * inv_len;
+                let noise = (0.5
+                    + 0.28 * (t * f1 * std::f32::consts::TAU + p1).sin()
+                    + 0.16 * (t * f2 * std::f32::consts::TAU + p2).sin()
+                    + 0.08 * (t * f3 * std::f32::consts::TAU + p3).sin())
+                .clamp(0.0, 1.0);
+                // `outer` is the ragged transparent boundary, `inner` the paper/image seam.
+                let outer = (depth_px as f32 * (0.15 + 0.55 * noise)).round() as i64;
+                let inner = (depth_px as f32 * (0.85 + 0.15 * noise)).round() as i64;
+                (outer.clamp(0, depth_px), inner.clamp(0, depth_px))
+            };
+
+            for pos in 0..edge_len {
+                let (outer, inner) = profile(pos);
+                for t in 0..=inner {
+                    let (x, y) = match current {
+                        "bottom" => (pos, h - 1 - t),
+                        "top" => (pos, t),
+                        "left" => (t, pos),
+                        _ => (w - 1 - t, pos), // right
+                    };
+                    if x < 0 || y < 0 || x >= w || y >= h {
+                        continue;
+                    }
+                    let idx = ((y * w + x) * 4) as usize;
+                    if t < outer {
+                        out.data[idx + 3] = 0;
+                    } else {
+                        out.data[idx] = paper[0];
+                        out.data[idx + 1] = paper[1];
+                        out.data[idx + 2] = paper[2];
+                        out.data[idx + 3] = 255;
+                    }
+                }
+            }
+        }
+        result.push(Arc::new(out));
+    }
+
+    context.update_buffer(result);
+    Ok(())
+}
+
+/// `vignette` — darkens the corners with a smooth falloff.
+pub fn vignette(context: &mut PipelineContext) -> Result<(), String> {
+    let amount = context.get_float("amount", 0.3).clamp(0.0, 1.0) as f32;
+    let radius = context.get_float("radius", 0.7).clamp(0.1, 1.5) as f32;
+    let outer_edge = 1.2f32;
+
+    let buffer = context.get_buffer()?;
+    let mut result: Buffer = Vec::new();
+    for image in buffer {
+        let width = image.width;
+        let height = image.height;
+        if width == 0 || height == 0 {
+            result.push(image);
+            continue;
+        }
+        let cx = (width as f32 - 1.0) * 0.5;
+        let cy = (height as f32 - 1.0) * 0.5;
+        let max_distance = (cx * cx + cy * cy).sqrt().max(1e-6);
+        let denom = outer_edge - radius;
+        let width_usize = width as usize;
+
+        let mut out = (*image).clone();
+        out.data
+            .par_chunks_exact_mut(4)
+            .enumerate()
+            .for_each(|(idx, px)| {
+                let x = (idx % width_usize) as f32;
+                let y = (idx / width_usize) as f32;
+                let dx = x - cx;
+                let dy = y - cy;
+                let distance = (dx * dx + dy * dy).sqrt() / max_distance;
+                let t = if denom.abs() < 1e-6 {
+                    if distance >= radius {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                } else {
+                    ((distance - radius) / denom).clamp(0.0, 1.0)
+                };
+                // smoothstep(radius, 1.2, d)
+                let smooth = t * t * (3.0 - 2.0 * t);
+                let factor = 1.0 - amount * smooth;
+                px[0] = clamp_u8(px[0] as f32 * factor);
+                px[1] = clamp_u8(px[1] as f32 * factor);
+                px[2] = clamp_u8(px[2] as f32 * factor);
+            });
+        result.push(Arc::new(out));
+    }
+
+    context.update_buffer(result);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+    use std::sync::Arc;
+
+    fn test_image(width: u32, height: u32) -> Img {
+        let mut image = Img::new(width, height, [0, 0, 0, 255]);
+        let w = width.max(1);
+        let h = height.max(1);
+        for y in 0..height {
+            for x in 0..width {
+                let idx = ((y * width + x) * 4) as usize;
+                image.data[idx] = (x * 255 / (w - 1).max(1)) as u8;
+                image.data[idx + 1] = (y * 255 / (h - 1).max(1)) as u8;
+                image.data[idx + 2] = ((x * 7 + y * 13) % 256) as u8;
+                image.data[idx + 3] = 255;
+            }
+        }
+        image
+    }
+
+    fn run_effect(
+        config: serde_json::Value,
+        image: Img,
+        effect: fn(&mut PipelineContext) -> Result<(), String>,
+    ) -> Img {
+        let mut context = PipelineContext::new(config.as_object().cloned().unwrap_or_default());
+        context.update_buffer(vec![Arc::new(image)]);
+        effect(&mut context).unwrap();
+        let buffer = context.get_buffer().unwrap();
+        (*buffer[0]).clone()
+    }
+
+    #[test]
+    fn monochrome_luma_produces_equal_channels() {
+        let out = run_effect(json!({"mode": "luma", "amount": 1.0}), test_image(16, 12), monochrome);
+        assert_eq!((out.width, out.height), (16, 12));
+        for px in out.data.chunks_exact(4) {
+            assert_eq!(px[0], px[1]);
+            assert_eq!(px[1], px[2]);
+        }
+    }
+
+    #[test]
+    fn monochrome_amount_zero_is_identity_and_modes_run() {
+        let original = test_image(10, 8);
+        let out = run_effect(json!({"mode": "luma", "amount": 0.0}), original.clone(), monochrome);
+        assert_eq!(out.data, original.data);
+        let sepia = run_effect(json!({"mode": "sepia", "amount": 1.0}), original.clone(), monochrome);
+        assert_eq!((sepia.width, sepia.height), (10, 8));
+        let desaturated = run_effect(
+            json!({"mode": "desaturate", "amount": 1.0, "tint_color": "#14141A"}),
+            original,
+            monochrome,
+        );
+        assert_eq!((desaturated.width, desaturated.height), (10, 8));
+    }
+
+    #[test]
+    fn scanlines_keep_size_and_handle_extremes() {
+        let original = test_image(8, 8);
+        let out = run_effect(json!({"spacing": 1, "opacity": 1.0}), original.clone(), scanlines);
+        assert_eq!((out.width, out.height), (8, 8));
+        for px in out.data.chunks_exact(4) {
+            assert_eq!([px[0], px[1], px[2]], [0, 0, 0]);
+        }
+        let vertical = run_effect(
+            json!({"spacing": 2, "opacity": 0.5, "direction": "vertical"}),
+            original,
+            scanlines,
+        );
+        assert_eq!((vertical.width, vertical.height), (8, 8));
+    }
+
+    #[test]
+    fn glitch_is_reproducible_and_size_stable() {
+        let original = test_image(24, 16);
+        let config = || json!({"intensity": 0.6, "seed": 7, "bands": 10});
+        let first = run_effect(config(), original.clone(), glitch);
+        let second = run_effect(config(), original.clone(), glitch);
+        assert_eq!(first.data, second.data);
+        assert_eq!((first.width, first.height), (24, 16));
+        let zero = run_effect(json!({"intensity": 0.0, "seed": 1}), original.clone(), glitch);
+        assert_eq!(zero.data, original.data);
+    }
+
+    #[test]
+    fn grain_is_reproducible_and_zero_amount_is_identity() {
+        let original = test_image(20, 14);
+        let config = || json!({"amount": 0.4, "seed": 42});
+        let first = run_effect(config(), original.clone(), grain);
+        let second = run_effect(config(), original.clone(), grain);
+        assert_eq!(first.data, second.data);
+        assert_eq!((first.width, first.height), (20, 14));
+        let zero = run_effect(json!({"amount": 0.0}), original.clone(), grain);
+        assert_eq!(zero.data, original.data);
+        let coloured = run_effect(
+            json!({"amount": 0.2, "monochrome_noise": false}),
+            original,
+            grain,
+        );
+        assert_eq!((coloured.width, coloured.height), (20, 14));
+    }
+
+    #[test]
+    fn glow_zero_intensity_is_identity_and_size_stable() {
+        let original = test_image(16, 16);
+        let out = run_effect(json!({"radius": 1, "intensity": 0.0}), original.clone(), glow);
+        assert_eq!(out.data, original.data);
+        let bright = run_effect(
+            json!({"radius": 100, "intensity": 1.0, "color": "#FFDD88"}),
+            original,
+            glow,
+        );
+        assert_eq!((bright.width, bright.height), (16, 16));
+    }
+
+    #[test]
+    fn torn_edge_makes_transparent_and_paper_pixels() {
+        let out = run_effect(
+            json!({"side": "all", "depth": 0.15, "seed": 3}),
+            test_image(40, 40),
+            torn_edge,
+        );
+        assert_eq!((out.width, out.height), (40, 40));
+        assert!(
+            out.data.chunks_exact(4).any(|px| px[3] == 0),
+            "expected some transparent pixels"
+        );
+        let paper = [0xFCu8, 0xFA, 0xF3];
+        assert!(
+            out.data
+                .chunks_exact(4)
+                .any(|px| [px[0], px[1], px[2]] == paper && px[3] == 255),
+            "expected some paper-coloured pixels"
+        );
+    }
+
+    #[test]
+    fn vignette_zero_amount_is_identity_and_corners_darken() {
+        let original = test_image(32, 32);
+        let zero = run_effect(json!({"amount": 0.0, "radius": 0.0}), original.clone(), vignette);
+        assert_eq!(zero.data, original.data);
+        let out = run_effect(json!({"amount": 1.0, "radius": 0.1}), original.clone(), vignette);
+        assert_eq!((out.width, out.height), (32, 32));
+        let centre = out.pixel(16, 16)[0] as i32;
+        let corner = out.pixel(0, 0)[0] as i32;
+        assert!(centre > corner, "centre {centre} should be brighter than corner {corner}");
+    }
 
     #[test]
     fn parses_alignments() {
@@ -1593,5 +2860,231 @@ mod tests {
         let mask = rounded_rect_mask(10, 10, 3.0);
         assert_eq!(mask[0], 0);
         assert_eq!(mask[55], 255);
+    }
+
+    /// The bundled `camera_bodies` resource plus the bundled fonts.
+    fn camera_resources() -> Resources {
+        let resources = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources");
+        let mut resources = Resources::new(&resources, &resources, &resources);
+        resources.fonts_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("config")
+            .join("fonts");
+        resources
+    }
+
+    fn catalogue() -> Arc<Vec<CameraBodyProfile>> {
+        let resources = camera_resources();
+        let dir = camera_bodies_dir(&resources).expect("the bundle ships a camera_bodies folder");
+        camera_catalog(&dir).unwrap()
+    }
+
+    #[test]
+    fn camera_catalogue_is_complete() {
+        let profiles = catalogue();
+        assert!(profiles.len() >= 40, "only {} bodies", profiles.len());
+        let dir = camera_bodies_dir(&camera_resources()).unwrap();
+        for profile in profiles.iter() {
+            assert!(profile.width > 0 && profile.height > 0, "{}", profile.slug);
+            assert!(profile.screen_rect().2 > 4.0, "{}", profile.slug);
+            assert!(dir.join(&profile.image).is_file(), "{}", profile.image);
+            // Every body except the Lego easter egg can be matched by EXIF.
+            if profile.slug != "lego" {
+                assert!(
+                    !profile.model_patterns.is_empty(),
+                    "{} has no EXIF pattern",
+                    profile.slug
+                );
+            }
+        }
+        let image = ::image::open(dir.join("nikon_z9.png")).unwrap();
+        assert_eq!((image.width(), image.height()), (718, 610));
+    }
+
+    #[test]
+    fn camera_body_matches_the_exif_of_the_photo() {
+        let profiles = catalogue();
+        let matched = |make: &str, model: &str| -> String {
+            match_camera_body(&profiles, make, model)
+                .map(|profile| profile.slug.clone())
+                .unwrap_or_default()
+        };
+        assert_eq!(matched("NIKON CORPORATION", "NIKON Z 9"), "nikon_z9");
+        assert_eq!(matched("NIKON CORPORATION", "NIKON Z 6_2"), "nikon_z6_ii");
+        assert_eq!(matched("NIKON CORPORATION", "NIKON Z 6"), "nikon_z6");
+        assert_eq!(matched("Canon", "Canon EOS 5D Mark IV"), "canon_5d_mark_iv");
+        assert_eq!(matched("SONY", "ILCE-7M3"), "sony_a7_iii");
+        assert_eq!(matched("SONY", "ILCE-6400"), "sony_a6400");
+        assert_eq!(matched("HASSELBLAD", "X2D 100C"), "hasselblad_x2d_100c");
+        assert_eq!(matched("LEICA CAMERA AG", "LEICA Q3"), "leica_q3");
+        assert_eq!(matched("RICOH IMAGING COMPANY, LTD.", "RICOH GR III"), "ricoh_gr_iii");
+        assert_eq!(matched("RICOH IMAGING COMPANY, LTD.", "RICOH GR IIIx"), "ricoh_gr_iii_x");
+        // The matching tolerates a case difference and an unknown make.
+        assert_eq!(matched("", "nikon z 8"), "nikon_z8");
+        // A body the catalogue does not know stays unmatched.
+        assert_eq!(matched("NIKON CORPORATION", "NIKON Z 900"), "");
+    }
+
+    #[test]
+    fn camera_body_finds_a_body_by_slug() {
+        let profiles = catalogue();
+        assert_eq!(
+            find_camera_body(&profiles, "nikon_z9").map(|profile| profile.slug.as_str()),
+            Some("nikon_z9")
+        );
+        assert_eq!(
+            find_camera_body(&profiles, "Leica Q3").map(|profile| profile.slug.as_str()),
+            Some("leica_q3")
+        );
+        assert!(find_camera_body(&profiles, "not_a_camera").is_none());
+    }
+
+    fn render_camera_body(config: Json, image: Img) -> Result<Img, String> {
+        let resources = camera_resources();
+        let mut context = PipelineContext::new(config.as_object().cloned().unwrap_or_default());
+        context.update_buffer(vec![Arc::new(image)]);
+        camera_body(&mut context, &resources)?;
+        let buffer = context.get_buffer()?;
+        Ok((*buffer[0]).clone())
+    }
+
+    #[test]
+    fn camera_body_pastes_the_photo_into_the_screen() {
+        let photo = Img::new(900, 600, [0xE0, 0x30, 0x30, 255]);
+        let out = render_camera_body(json!({"body": "nikon_z9", "background": "#F4F2ED"}), photo)
+            .unwrap();
+        // 718x610 body, 8% (57 px) margin on every side.
+        assert_eq!((out.width, out.height), (718 + 114, 610 + 57 + 57));
+        // The centre of the screen shows the photo.
+        assert_eq!(out.pixel(332, 395), [0xE0, 0x30, 0x30, 255]);
+        // The paper around the body keeps the card colour.
+        assert_eq!(out.pixel(2, 2), [0xF4, 0xF2, 0xED, 255]);
+        // The body itself stays on top of the photo.
+        assert_ne!(out.pixel(430, 620), [0xE0, 0x30, 0x30, 255]);
+    }
+
+    #[test]
+    fn camera_body_reads_the_exif_when_the_body_is_empty() {
+        let photo = Img::new(640, 480, [0x20, 0x40, 0x60, 255]);
+        let out = render_camera_body(
+            json!({
+                "body": "",
+                "exif": {"Make": "NIKON CORPORATION", "CameraModelName": "NIKON Z 8"},
+            }),
+            photo,
+        )
+        .unwrap();
+        assert_eq!((out.width, out.height), (832, 724));
+        assert_eq!(out.pixel(332, 395), [0x20, 0x40, 0x60, 255]);
+    }
+
+    #[test]
+    fn camera_body_supports_contain_captions_and_the_comparison_photo() {
+        let photo = Img::new(1200, 900, [0x10, 0x80, 0x40, 255]);
+        let out = render_camera_body(
+            json!({
+                "body": "leica_q3",
+                "photo_fit": "contain",
+                "caption": "LEICA Q3 · 28mm f/1.7",
+                "compare": true,
+                "padding": 5,
+            }),
+            photo,
+        )
+        .unwrap();
+        // 1600x940 body, 5% (80 px) margin, 3% gap and the 1200x900 photo below.
+        assert_eq!(out.width, 1600 + 160);
+        assert!(out.height > 940 + 80 + 80);
+        // The comparison photo sits under the card.
+        assert_eq!(out.pixel(10, out.height - 10), [0x10, 0x80, 0x40, 255]);
+        // The card itself keeps its paper.
+        assert_eq!(out.pixel(2, 2), [0xF4, 0xF2, 0xED, 255]);
+    }
+
+    #[test]
+    fn camera_body_rejects_an_unknown_or_missing_body() {
+        let photo = Img::new(64, 64, [0, 0, 0, 255]);
+        let unknown = render_camera_body(json!({"body": "nikon_z900"}), photo.clone()).unwrap_err();
+        assert!(unknown.contains("未知的相机机身"), "{unknown}");
+        let missing = render_camera_body(json!({"body": "", "exif": {}}), photo).unwrap_err();
+        assert!(missing.contains("未识别到机型"), "{missing}");
+        assert!(missing.contains("body"), "{missing}");
+    }
+
+    #[test]
+    fn cover_crop_uses_the_whole_photo_along_the_tight_axis() {
+        // A 100x200 portrait photo into a 1.5:1 screen. Cover must keep the
+        // full width of the photo (100 px) and only trim the height, so the
+        // screen shows a portrait band instead of a tiny magnified centre.
+        let (left, top, width, height) = cover_crop(100.0, 200.0, 300, 200, 1.0);
+        assert!((width - 100.0).abs() < 1e-6, "width {width}");
+        assert!((height - 100.0 / 1.5).abs() < 1e-6, "height {height}");
+        assert!(left.abs() < 1e-6, "left {left}");
+        assert!((top - (200.0 - height) / 2.0).abs() < 1e-6, "top {top}");
+
+        // A landscape photo into the same screen keeps its full height.
+        let (_, _, width, height) = cover_crop(200.0, 100.0, 300, 200, 1.0);
+        assert!((height - 100.0).abs() < 1e-6, "height {height}");
+        assert!((width - 150.0).abs() < 1e-6, "width {width}");
+    }
+
+    #[test]
+    fn cover_crop_never_crops_more_than_the_screen_ratio_needs() {
+        // The regression: `visible_w` used to be taken from the screen width
+        // (~330 px), which cropped a 1600x2400 photo down to 330x219 and blew
+        // it up. The crop must scale with the photo, not with the screen.
+        let (_, _, width, height) = cover_crop(1600.0, 2400.0, 332, 222, 1.0);
+        assert!(width > 1500.0, "the crop should keep most of the width: {width}");
+        assert!(height > 1000.0, "the crop should keep a tall band: {height}");
+        // The crop always matches the screen aspect ratio, so no stretching.
+        let ratio = width / height;
+        assert!((ratio - 332.0 / 222.0).abs() < 1e-6, "ratio {ratio}");
+
+        // A `crop_factor` above 1 tightens the crop without breaking the ratio.
+        let (_, _, zoomed_w, zoomed_h) = cover_crop(1600.0, 2400.0, 332, 222, 2.0);
+        assert!(zoomed_w < width && zoomed_h < height, "crop_factor must zoom in");
+        assert!((zoomed_w / zoomed_h - ratio).abs() < 1e-6);
+        // A nonsense crop factor stays finite and keeps the framing.
+        let (_, _, safe_w, safe_h) = cover_crop(1600.0, 2400.0, 332, 222, 0.0);
+        assert!(safe_w.is_finite() && safe_h.is_finite() && safe_w > 0.0 && safe_h > 0.0);
+    }
+
+    #[test]
+    fn camera_body_cover_fills_the_screen_of_a_portrait_photo() {
+        // A portrait photo with a 60 px border on each side and a flat centre.
+        // Cover must keep the whole width of the photo, so the screen shows the
+        // border along its left edge. The old code cropped 330x219 out of the
+        // centre, which threw that border away and magnified the middle.
+        let border = [0xF0, 0xD0, 0x20, 255];
+        let centre = [0x20, 0x60, 0xC0, 255];
+        let mut photo = Img::new(400, 800, centre);
+        for y in 0..800 {
+            for x in 0..400 {
+                if x < 60 || x >= 340 {
+                    photo.set_pixel(x, y, border);
+                }
+            }
+        }
+        // `padding: 0` keeps the card exactly the size of the body, so the
+        // screen sits at the quad of the Nikon Z 9 profile: (153,257) 245x163.
+        let out = render_camera_body(
+            json!({"body": "nikon_z9", "padding": 0, "background": "#F4F2ED"}),
+            photo,
+        )
+        .unwrap();
+        let (left, top, width, height) = (153u32, 257u32, 245u32, 163u32);
+        let _ = height;
+        // 1/8 into the screen still lands inside the 60 px border of the photo
+        // (source x = 400/8 = 50) when the crop keeps the full width.
+        let probe = out.pixel(left + width / 8, top + 20);
+        assert_eq!(
+            probe, border,
+            "cover cropped the photo instead of keeping its full width"
+        );
+        // The centre of the screen shows the centre of the photo.
+        assert_eq!(out.pixel(left + width / 2, top + 20), centre);
+        // The screen is fully covered: no letterbox bar in the middle column.
+        assert_eq!(out.pixel(left + width / 2, top + height - 1), centre);
     }
 }

@@ -1,0 +1,61 @@
+[
+  {
+    "processor_name": "crop",
+    "width": "{{ [vw(100), vh(100)] | min }}",
+    "height": "{{ [vw(100), vh(100)] | min }}"
+  },
+  {
+    "processor_name": "grain",
+    "amount": 0.05,
+    "seed": 33,
+    "monochrome_noise": true
+  },
+  {
+    "processor_name": "vignette",
+    "amount": 0.12,
+    "radius": 0.74
+  },
+  {
+    "processor_name": "canvas_fit",
+    "ratio": "1:1",
+    "backdrop": "solid",
+    "color": "#252420",
+    "padding_vh": 11
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "1 2 0   ·   6 × 6{% if exif.AperatureValue or exif.FNumber %}   ·   f/{{ ((exif.AperatureValue or exif.FNumber) | string | tojson)[1:-1] }}{% endif %}{% if exif.ISO %}   ·   ISO {{ (exif.ISO | string | tojson)[1:-1] }}{% endif %}",
+    "color": "#DBCEB7",
+    "height": "{{ [[vh(1.65), vw(1.65)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "Roboto-Light.ttf"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "1 2 0",
+    "color": "#7A7061",
+    "height": "{{ [[vh(1.25), vw(1.25)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "Roboto-Light.ttf"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      4,
+      5
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "center",
+    "offsets": "{{ [[0,0], [[vh(0), vw(0)] | min, [vh(3.4), vw(3.4)] | min]] }}"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      7,
+      6
+    ],
+    "vertical_alignment": "top",
+    "horizontal_alignment": "left",
+    "offsets": "{{ [[0,0], [-([vh(11), vw(11)] | min), -([vh(4.2), vw(4.2)] | min)]] }}"
+  }
+]

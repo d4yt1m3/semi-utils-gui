@@ -27,7 +27,7 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 - **批量导入**：选择照片或整个文件夹，也可以直接把文件拖进窗口。
 - **实时预览**：参数改动后立即重绘水印预览，按住 `Space` 对比原图，
   `←` / `→` 在底片栏中切换照片。
-- **24 个内置模板**：按「背景模糊 / Logo 水印 / 参数水印 / 边框与画幅」四类
+- **36 个内置模板**：按「背景模糊 / Logo 水印 / 参数水印 / 边框与画幅」四类
   分组，涵盖标准 EXIF 水印、尼康 / 索尼 / 富士风格模糊、拍立得、明信片、
   杂志边栏、电影宽银幕、哈苏中画幅1比1、小红书3比4画幅等排版。
 - **模板编辑器**：内置 CodeMirror 6 编辑器，模板是 Jinja 风格的 JSON
@@ -36,14 +36,14 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
   全局和单张照片分别生效，**重启应用后仍然保留**（写入 `localStorage`）。
 - **EXIF 覆盖**：为胶片扫描件或被剥离信息的照片手动指定机型、镜头、焦距、
   光圈、快门、ISO 与拍摄时间。
-- **模板精调**：每个内置模板有自己的可视化参数（文字颜色、字号、留白、
+- **模板精调**：35 个内置模板有各自的可视化参数（文字颜色、字号、留白、
   系统字体等），同样会自动保存。
 - **PNG 签名**：导入自定义签名图片，设置锚点、尺寸、透明度和边距后叠加到照片上。
 - **明信片标志**：为明信片模板导入自定义标志素材，可调整标志大小与位置；
   导出时输出正反两张成对的明信片 JPEG。
 - **批量导出**：可设置输出目录、JPEG 质量、子采样与覆盖策略，导出过程显示
   进度并支持取消；结束后可展开失败 / 跳过明细并复制报告。
-- **Windows 自动更新**：应用启动时检查 GitHub Releases，Windows 构建支持
+- **应用更新**：默认手动检查更新，可在设置中开启启动时检查。Windows 支持
   在应用内直接下载并安装更新。
 - **深浅色主题**：默认深色工作室风格，主题选择会记住。
 
@@ -74,18 +74,30 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 | 色卡画廊 | [![色卡画廊](./desktop/public/previews/palette_gallery.jpeg)](./desktop/public/previews/palette_gallery.jpeg) |
 | 美术馆卡纸 | [![美术馆卡纸](./desktop/public/previews/museum_mat.jpeg)](./desktop/public/previews/museum_mat.jpeg) |
 
-### 参数水印（3）
+### 参数水印（7）
 
 | 模板 | 预览 |
 | --- | --- |
 | 右下角参数 | [![右下角参数](./desktop/public/previews/normal1.jpeg)](./desktop/public/previews/normal1.jpeg) |
 | 文件夹名+右下角参数 | [![文件夹名+右下角参数](./desktop/public/previews/normal2.jpeg)](./desktop/public/previews/normal2.jpeg) |
 | 橙色日期压印 | [![橙色日期压印](./desktop/public/previews/orange_date.jpeg)](./desktop/public/previews/orange_date.jpeg) |
+| 赛博霓虹 | [![赛博霓虹](./desktop/public/previews/cyber_neon.jpeg)](./desktop/public/previews/cyber_neon.jpeg) |
+| 暖色大地系 | [![暖色大地系](./desktop/public/previews/earth_tones.jpeg)](./desktop/public/previews/earth_tones.jpeg) |
+| 相机机身合成 | [![相机机身合成](./desktop/public/previews/camera_body.jpeg)](./desktop/public/previews/camera_body.jpeg) |
+| 相机机身合成-横版 | [![相机机身合成-横版](./desktop/public/previews/camera_body_wide.jpeg)](./desktop/public/previews/camera_body_wide.jpeg) |
 
-### 边框与画幅（9）
+### 边框与画幅（17）
 
 | 模板 | 预览 |
 | --- | --- |
+| 宝丽来撕边 | [![宝丽来撕边](./desktop/public/previews/polaroid_torn_edge.jpeg)](./desktop/public/previews/polaroid_torn_edge.jpeg) |
+| 小红书竖版3比4封面 | [![小红书竖版3比4封面](./desktop/public/previews/xhs_editorial_cover.jpeg)](./desktop/public/previews/xhs_editorial_cover.jpeg) |
+| 联系印样网格 | [![联系印样网格](./desktop/public/previews/contact_sheet.jpeg)](./desktop/public/previews/contact_sheet.jpeg) |
+| 极简黑白线框 | [![极简黑白线框](./desktop/public/previews/minimal_hairline.jpeg)](./desktop/public/previews/minimal_hairline.jpeg) |
+| 博物馆超大留白 | [![博物馆超大留白](./desktop/public/previews/museum_wide_mat.jpeg)](./desktop/public/previews/museum_wide_mat.jpeg) |
+| 120中画幅6×6方片 | [![120中画幅6×6方片](./desktop/public/previews/medium_format_6x6.jpeg)](./desktop/public/previews/medium_format_6x6.jpeg) |
+| 依尔福黑白暗房 | [![依尔福黑白暗房](./desktop/public/previews/ilford_hp5_darkroom.jpeg)](./desktop/public/previews/ilford_hp5_darkroom.jpeg) |
+| 柯达Portra胶片条 | [![柯达Portra胶片条](./desktop/public/previews/kodak_portra_400.jpeg)](./desktop/public/previews/kodak_portra_400.jpeg) |
 | 拍立得 | [![拍立得](./desktop/public/previews/polaroid.jpeg)](./desktop/public/previews/polaroid.jpeg) |
 | 135胶片底片 | [![135胶片底片](./desktop/public/previews/film_135.jpeg)](./desktop/public/previews/film_135.jpeg) |
 | 哈苏中画幅1比1 | [![哈苏中画幅1比1](./desktop/public/previews/hasselblad_1_1.jpeg)](./desktop/public/previews/hasselblad_1_1.jpeg) |
@@ -99,7 +111,7 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 > 「智能背景模糊」与「背景模糊」共用同一张预览图 `blur.jpeg`。当
 > 「智能背景模糊」存在时，画廊会隐藏「背景模糊」以及尼康 / 索尼 / 富士三个
 > 旧版模糊模板，只在模板 JSON 中保留它们。
-> 完整的模板定义见 [`config/templates`](config/templates)（24 个 JSON 文件）。
+> 完整的模板定义见 [`config/templates`](config/templates)（36 个 JSON 文件）。
 
 ## 技术栈
 
@@ -109,7 +121,7 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 | 前端 | React 19 · TypeScript · Vite 6 · Tailwind CSS v4 · shadcn/ui |
 | 图像引擎 | 纯 Rust：`image`、`zune-jpeg`、`fast_image_resize`、`ab_glyph`、`minijinja`、`fontdb`，位于 `desktop/src-tauri/src/engine`；`rayon` 并行 + `fast_image_resize` SIMD 缩放 |
 | 测试 | Vitest + Testing Library（前端）· `cargo test --release`（Rust） |
-| CI | GitHub Actions（`.github/workflows/ci.yml`：类型检查 → 前端测试 → 前端构建 → Rust 测试） |
+| CI | GitHub Actions 在 macOS 和 Windows 上分别执行类型检查、前端测试、前端构建和 Rust 测试 |
 
 ## 目录结构
 
@@ -117,7 +129,7 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 .
 ├── config/                 运行配置与模板
 │   ├── config.ini          输入 / 输出目录、质量、默认模板
-│   ├── templates/          24 个内置模板（Jinja 风格 JSON）
+│   ├── templates/          36 个内置模板（Jinja 风格 JSON）
 │   ├── fonts/              模板使用的字体
 │   ├── logos/              相机品牌 Logo
 │   └── signatures/         签名图片与描述文件
@@ -127,8 +139,9 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 │   │   ├── hooks/          状态、预览与持久化 hooks
 │   │   ├── lib/            IPC 封装、模板表、样式表
 │   │   └── test/           Vitest 全局 setup
-│   ├── public/previews/    24 个内置模板的预览图（23 个 JPEG）
+│   ├── public/previews/    36 个内置模板的预览图（35 个 JPEG）
 │   ├── src-tauri/          Rust 后端与图像引擎
+│   │   └── resources/      内置资源（exiftool、camera_bodies 机身图）
 │   └── vitest.config.ts    前端测试配置
 ├── static/                 Rust 测试与图标素材
 │   ├── standard1.jpeg      引擎单元测试用的样张
@@ -176,19 +189,19 @@ pnpm dlx @tauri-apps/cli@2 dev    # 完整应用：Tauri 外壳 + Rust 引擎
 ```sh
 cd desktop
 pnpm typecheck                   # tsc --noEmit
-pnpm test                        # Vitest（116 个用例）
+pnpm test                        # 运行前端测试
 pnpm build                       # 类型检查 + 生产构建
 
 cd src-tauri
-cargo test --release             # 167 个测试通过，1 个忽略
+cargo test --release             # 运行 Rust 单元测试和集成测试
 ```
 
 模板精调参数表由脚本生成，改动 `tools/gen_style_schema.py` 后需要重新生成并
 提交两个产物：
 
 ```sh
-python3 tools/gen_style_schema.py
-python3 tools/gen_style_schema.py --check   # 校验是否已同步
+python -X utf8 tools/gen_style_schema.py
+python -X utf8 tools/gen_style_schema.py --check   # 校验是否已同步
 ```
 
 ### 打包
@@ -202,6 +215,24 @@ pnpm dlx @tauri-apps/cli@2 build
 `.github/workflows/build_macos_pkg.yml` 与 `build_win_pkg.yml`，自动下载
 `exiftool`、打包并上传到 GitHub Release。当前 macOS 产物只包含 Apple 芯片
 （arm64）版本。
+
+## 致谢
+
+### 相机机身屏幕合成
+
+本项目的「相机机身合成」模板使用了以下开源项目的机身图与屏幕坐标数据：
+
+- **[see-through-camera](https://github.com/AaronyfDesign/see-through-camera)** — Apache License 2.0
+  提供 Nikon / Sony / Canon / Hasselblad 等机型的机身图与屏幕四角坐标。
+- **[FotoFrame](https://github.com/h2fe1/FotoFrame)** — MIT License
+  提供 Leica / Panasonic / Ricoh / Hasselblad / Sony 等机型的机身图与 EXIF 匹配规则。
+
+机身图版权归各原作者所有，本项目仅按上述许可证使用。感谢两位作者的公开分享。
+
+机身资源位于 [`desktop/src-tauri/resources/camera_bodies`](desktop/src-tauri/resources/camera_bodies)：
+`catalog.json` 是合并后的统一清单（机型、屏幕四角坐标、EXIF 匹配规则），
+`LICENSES/` 保留了上述两个项目的许可证原文。图片按长边 1600 px 重新采样并
+保留 alpha 通道，屏幕坐标同步等比缩放。
 
 ## 许可证
 

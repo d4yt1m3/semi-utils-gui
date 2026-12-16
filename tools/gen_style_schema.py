@@ -58,6 +58,7 @@ TARGETS = {
     "rich_text": "RichText",
     "alignment": "Alignment",
     "magazine_sidebar": "MagazineSidebar",
+    "camera_body": "CameraBody",
 }
 
 # --------------------------------------------------------------------------
@@ -231,6 +232,63 @@ VISUAL: dict[str, list[dict]] = {
         p("sidebar_width", "栏宽 (% 原图宽)", NUMBER, 32.0, "magazine_sidebar", min=15, max=55, step=1),
         p("sidebar_color", "栏底色", COLOR, "#F7F2E9", "magazine_sidebar"),
     ],
+    "柯达Portra胶片条": [
+        p("frame_color", "外框颜色", COLOR, "#F2EDE4", "margin", nodes=(4,)),
+        p("film_color", "胶片颜色", COLOR, "#2A1F16", "film_frame"),
+        p("hole_color", "齿孔颜色", COLOR, "#F4F3EE", "film_frame"),
+        p("text_color", "印字颜色", COLOR, "#E8A848", "film_frame"),
+        p("strip_ratio", "胶片边比例", NUMBER, 0.16, "film_frame", min=0.06, max=0.25, step=0.005),
+    ],
+    "依尔福黑白暗房": [
+        p("frame_color", "暗房底色", COLOR, "#0E0E10", "margin", nodes=(4,)),
+        p("text_color", "片名颜色", COLOR, "#FFFFFF", "rich_text", nodes=(5,)),
+    ],
+    "120中画幅6×6方片": [
+        p("canvas_backdrop", "画幅底色", COLOR, "#252420", "canvas_fit"),
+        p("canvas_padding_vh", "画幅留白 (%)", NUMBER, 11, "canvas_fit", min=5, max=30, step=0.5),
+        p("text_color", "参数颜色", COLOR, "#DBCEB7", "rich_text", nodes=(4,)),
+    ],
+    "博物馆超大留白": [
+        p("frame_color", "卡纸颜色", COLOR, "#FAFAF8", "margin", nodes=(2,)),
+        p("text_color", "馆藏标签颜色", COLOR, "#2E2A24", "rich_text"),
+    ],
+    "联系印样网格": [
+        p("frame_color", "印样底色", COLOR, "#111111", "margin", nodes=(2, 14)),
+        p("text_color", "帧号颜色", COLOR, "#FFFFFF", "rich_text"),
+    ],
+    "极简黑白线框": [
+        p("frame_color", "细线颜色", COLOR, "#D0D0CC", "margin", nodes=(2,)),
+        p("text_color", "参数颜色", COLOR, "#5F5F5F", "rich_text", nodes=(4,)),
+    ],
+    "暖色大地系": [
+        p("frame_color", "留白底色", COLOR, "#F2ECE2", "margin", nodes=(2,)),
+        p("text_color", "题注颜色", COLOR, "#1A1A1A", "rich_text", nodes=(4,)),
+    ],
+    "赛博霓虹": [
+        p("frame_color", "霓虹描边颜色", COLOR, "#00FFF0", "margin", nodes=(1,)),
+        p("text_color", "标题霓虹色", COLOR, "#00FFF0", "rich_text", nodes=(7,)),
+    ],
+    "小红书竖版3比4封面": [
+        p("canvas_backdrop", "封面底色", COLOR, "#E9E4DF", "canvas_fit"),
+        p("canvas_padding_vh", "封面留白 (%)", NUMBER, 0, "canvas_fit", min=0, max=12, step=0.5),
+        p("text_color", "标题颜色", COLOR, "#FFFFFF", "rich_text", nodes=(6,)),
+    ],
+    "宝丽来撕边": [
+        p("frame_color", "相纸颜色", COLOR, "#FBFAF6", "margin", nodes=(0,)),
+        p("text_color", "日期颜色", COLOR, "#344A67", "rich_text"),
+    ],
+    "相机机身合成": [
+        p("camera_background", "卡片底色", COLOR, "#F4F2ED", "camera_body"),
+        p("photo_fit", "照片填充", ENUM, "cover", "camera_body", options=["cover", "contain"]),
+        p("body_padding", "机身留白 (%)", NUMBER, 6, "camera_body", min=0, max=20, step=0.5),
+        p("caption_color", "说明颜色", COLOR, "#8A8580", "camera_body"),
+    ],
+    "相机机身合成-横版": [
+        p("camera_background", "卡片底色", COLOR, "#F4F2ED", "camera_body"),
+        p("photo_fit", "照片填充", ENUM, "cover", "camera_body", options=["cover", "contain"]),
+        p("body_padding", "机身留白 (%)", NUMBER, 5, "camera_body", min=0, max=20, step=0.5),
+        p("caption_color", "说明颜色", COLOR, "#8A8580", "camera_body"),
+    ],
 }
 
 # The text regions of the built-in templates.
@@ -263,6 +321,18 @@ TEXT: dict[str, list[tuple[str, str]]] = {
     "65比24全景留边": [],
     "橙色日期压印": [("date", "日期压印")],
     "杂志边栏": [("title", "标题"), ("subtitle", "小字")],
+    "柯达Portra胶片条": FILM,
+    "依尔福黑白暗房": [("caption", "感光度")],
+    "120中画幅6×6方片": CAPTION,
+    "博物馆超大留白": [("caption", "馆藏标签")],
+    "联系印样网格": [(f"frame_{index}", f"帧号 {index}") for index in range(1, 5)],
+    "极简黑白线框": CAPTION,
+    "暖色大地系": CAPTION,
+    "赛博霓虹": [("title", "标题"), ("caption", "感光度")],
+    "小红书竖版3比4封面": [("title", "封面标题"), ("caption", "账号署名")],
+    "宝丽来撕边": [("date", "日期")],
+    "相机机身合成": [("caption", "说明")],
+    "相机机身合成-横版": [("caption", "说明")],
 }
 
 # The order of the templates (the gallery shows them in this order).
@@ -327,6 +397,31 @@ def render_rust_visual() -> str:
     return "\n".join(out)
 
 
+def render_rust_visual_node_scope() -> str:
+    """Restricts a control to its intended nodes when a processor is repeated."""
+    lines = [
+        "        let scoped_nodes: Option<&[usize]> = match (template_name.unwrap_or_default(), param.id) {",
+    ]
+    for name, entries in VISUAL.items():
+        for entry in entries:
+            if "nodes" in entry:
+                indices = ", ".join(map(str, entry["nodes"]))
+                lines.append(
+                    f"            ({rust_literal(name)}, {rust_literal(entry['id'])}) => Some(&[{indices}]),"
+                )
+    lines.extend([
+        "            _ => None,",
+        "        };",
+        "        for (index, node) in nodes.iter_mut().enumerate() {",
+        "            if scoped_nodes.is_some_and(|indices| !indices.contains(&index))",
+        "                || !target_matches(param.target, node)",
+        "            {",
+        "                continue;",
+        "            }",
+    ])
+    return "\n".join(lines)
+
+
 def render_rust_text() -> str:
     out = ["pub const TEXT_REGIONS: &[(&str, &[TextRegion])] = &["]
     for name in TEMPLATE_ORDER:
@@ -365,12 +460,14 @@ def rust_region_kind(template: str, region_id: str) -> str:
     ):
         return f"RegionKind::WatermarkBlock({rust_literal(region_id)})"
     # The `film_frame` / `glass_card` filters draw their own typography.
-    if template == "135胶片底片":
+    if template in ("135胶片底片", "柯达Portra胶片条"):
         return f"RegionKind::FilmFrame({rust_literal(region_id)})"
     if template == "磨砂玻璃浮卡":
         return f"RegionKind::GlassCard({rust_literal(region_id)})"
     if template == "杂志边栏":
         return f"RegionKind::MagazineSidebar({rust_literal(region_id)})"
+    if template.startswith("相机机身合成"):
+        return "RegionKind::CameraBody"
     # The `watermark_with_timestamp` filter.
     if template == "文件夹名+右下角参数":
         index = 0 if region_id == "folder" else 2
@@ -385,12 +482,24 @@ def rust_region_kind(template: str, region_id: str) -> str:
         )
     # The `背景模糊` family owns two `rich_text` nodes: the model (the first
     # one) and the parameters (the second one).
-    if template in ("背景模糊",):
+    if template in ("背景模糊", "赛博霓虹"):
         return (
             "RegionKind::RichTextNode(0)"
             if region_id == "title"
             else "RegionKind::RichTextNode(1)"
         )
+    # The cover owns a decorative kicker (the first `rich_text`), the headline
+    # and the handle.
+    if template == "小红书竖版3比4封面":
+        return (
+            "RegionKind::RichTextNode(1)"
+            if region_id == "title"
+            else "RegionKind::RichTextNode(2)"
+        )
+    if template == "依尔福黑白暗房":
+        return "RegionKind::RichTextNode(1)"
+    if template == "联系印样网格":
+        return f"RegionKind::RichTextNode({int(region_id.removeprefix('frame_')) - 1})"
     # The plain caption templates.
     return "RegionKind::RichTextNode(0)"
 
@@ -629,6 +738,25 @@ def main() -> int:
         "\n];",
         render_rust_text(),
     )
+
+    # Keep the runtime dispatch generated alongside the parameter tables.
+    start_marker = "        // BEGIN GENERATED VISUAL NODE SCOPE"
+    end_marker = "        // END GENERATED VISUAL NODE SCOPE"
+    scope = f"{start_marker}\n{render_rust_visual_node_scope()}\n{end_marker}"
+    if start_marker in rust_new:
+        start = rust_new.index(start_marker)
+        end = rust_new.index(end_marker, start) + len(end_marker)
+        rust_new = rust_new[:start] + scope + rust_new[end:]
+    else:
+        old_scope = (
+            "        for node in nodes.iter_mut() {\n"
+            "            if !target_matches(param.target, node) {\n"
+            "                continue;\n"
+            "            }"
+        )
+        if rust_new.count(old_scope) != 1:
+            raise ValueError("Cannot locate visual parameter node matcher")
+        rust_new = rust_new.replace(old_scope, scope, 1)
 
     ts = TS_FILE.read_text()
     ts_new = (

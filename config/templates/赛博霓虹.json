@@ -1,0 +1,91 @@
+[
+  {
+    "processor_name": "gradient_color",
+    "width": "{{ vw(100) + vh(12) }}",
+    "height": "{{ vh(100) + vh(20) }}",
+    "start_color": "#0A0616",
+    "end_color": "#1A0B2E",
+    "direction": "diagonal",
+    "interpolate_method": "linear"
+  },
+  {
+    "processor_name": "margin",
+    "select": [
+      0
+    ],
+    "color": "#00FFF0",
+    "top_margin": "{{ [[vh(0.2), vw(0.2)] | min, 2] | max }}",
+    "right_margin": "{{ [[vh(0.2), vw(0.2)] | min, 2] | max }}",
+    "bottom_margin": "{{ [[vh(0.2), vw(0.2)] | min, 2] | max }}",
+    "left_margin": "{{ [[vh(0.2), vw(0.2)] | min, 2] | max }}"
+  },
+  {
+    "processor_name": "glow",
+    "radius": 28,
+    "intensity": 0.5,
+    "color": "#00FFF0"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      1,
+      3
+    ],
+    "vertical_alignment": "center",
+    "horizontal_alignment": "center",
+    "offsets": "{{ [[0,0], [0, [vh(3), vw(3)] | min]] }}"
+  },
+  {
+    "processor_name": "glitch",
+    "intensity": 0.05,
+    "seed": 7,
+    "bands": 9
+  },
+  {
+    "processor_name": "scanlines",
+    "spacing": 3,
+    "opacity": 0.12,
+    "direction": "horizontal"
+  },
+  {
+    "processor_name": "vignette",
+    "amount": 0.35,
+    "radius": 0.78
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "SPECTRAL",
+    "color": "#00FFF0",
+    "height": "{{ [[vh(6.4), vw(6.4)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "Roboto-Bold.ttf"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      7,
+      8
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "left",
+    "offsets": "{{ [[0,0], [[vh(-6), vw(-6)] | max, [vh(4.2), vw(4.2)] | min]] }}"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "ISO {{ (exif.ISO | default('400') | string | tojson)[1:-1] }}   /   SPECTRUM 01",
+    "color": "#FF4FCB",
+    "height": "{{ [[vh(1.9), vw(1.9)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "Roboto-Medium.ttf"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      9,
+      10
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "right",
+    "offsets": "{{ [[0,0], [[vh(6), vw(6)] | min, [vh(4.2), vw(4.2)] | min]] }}"
+  }
+]

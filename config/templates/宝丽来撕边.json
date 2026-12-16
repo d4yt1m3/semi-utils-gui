@@ -1,0 +1,54 @@
+[
+  {
+    "processor_name": "margin",
+    "color": "#FBFAF6",
+    "top_margin": "{{ [[vh(4.6), vw(4.6)] | min, 1] | max }}",
+    "right_margin": "{{ [[vh(4.6), vw(4.6)] | min, 1] | max }}",
+    "bottom_margin": "{{ [[vh(14), vw(14)] | min, 1] | max }}",
+    "left_margin": "{{ [[vh(4.6), vw(4.6)] | min, 1] | max }}"
+  },
+  {
+    "processor_name": "rounded_corner",
+    "border_radius": 6
+  },
+  {
+    "processor_name": "torn_edge",
+    "side": "bottom",
+    "depth": 0.045,
+    "seed": 11,
+    "paper_color": "#FBFAF6"
+  },
+  {
+    "processor_name": "grain",
+    "amount": 0.08,
+    "seed": 5
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "{{ (((exif.DateTimeOriginal or exif.CreateDate | default('2024-06-18')) | string)[:10] | replace(':', '.') | replace('-', '.') | tojson)[1:-1] }}",
+    "color": "#344A67",
+    "height": "{{ [[vh(2.2), vw(2.2)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "AlibabaPuHuiTi-2-45-Light.otf"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      4,
+      5
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "left",
+    "offsets": "{{ [[0,0], [[vh(-5.0), vw(-5.0)] | max, [vh(8.0), vw(8.0)] | min]] }}"
+  },
+  {
+    "processor_name": "shadow",
+    "shadow_radius": 28,
+    "shadow_color": [
+      0,
+      0,
+      0,
+      90
+    ]
+  }
+]

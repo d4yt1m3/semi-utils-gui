@@ -17,9 +17,11 @@ import type { ProcessEvent, StartProcessPayload } from "@/lib/types";
  * the export banner. The state itself lives in `lib/process-events.ts` so
  * that the event handling can be unit tested without React or Tauri.
  */
-export function useProcess(onFinished?: () => void) {
+export function useProcess(onFinished?: (exported: string[]) => void) {
   const [state, setState] = React.useState<ProcessState>(INITIAL_PROCESS_STATE);
-  const finishedRef = React.useRef<(() => void) | undefined>(onFinished);
+  const batchFiles = React.useRef<readonly string[]>([]);
+  const exported = React.useRef(new Set<string>());
+  const finishedRef = React.useRef(onFinished);
   finishedRef.current = onFinished;
 
   React.useEffect(() => {
@@ -31,8 +33,16 @@ export function useProcess(onFinished?: () => void) {
 
       setState((prev) => reduceProcessEvent(prev, event));
 
+      // The engine emits one progress event in input order for each file.
+      if (event.type === "progress" && event.status === "success" && event.processed !== undefined) {
+        const path = batchFiles.current[event.processed - 1];
+        if (path) exported.current.add(path);
+      }
+
       if (event.type === "complete" || event.type === "error") {
-        finishedRef.current?.();
+        finishedRef.current?.([...exported.current]);
+        exported.current.clear();
+        batchFiles.current = [];
       }
     }).then((fn) => {
       if (cancelled) {
@@ -49,6 +59,8 @@ export function useProcess(onFinished?: () => void) {
   }, []);
 
   const start = React.useCallback(async (payload: StartProcessPayload) => {
+    batchFiles.current = payload.files;
+    exported.current.clear();
     setState({ ...INITIAL_PROCESS_STATE, running: true, total: payload.files.length });
     try {
       const batchId = await startProcess(payload);

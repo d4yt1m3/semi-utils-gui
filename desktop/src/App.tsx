@@ -49,7 +49,7 @@ export default function App() {
   const { config, draft, templates, status } = configApi;
 
   const library = useLibrary(config?.supported_file_suffixes);
-  const processApi = useProcess();
+  const processApi = useProcess(library.markExported);
 
   // The watermark tweaks ("样式微调") — the hook persists them, so they
   // survive a restart of the application.
@@ -100,8 +100,8 @@ export default function App() {
   );
 
   const overriddenPaths = React.useMemo(
-    () => new Set(Object.keys(perPhotoOverrides)),
-    [perPhotoOverrides],
+    () => new Set([...Object.keys(perPhotoOverrides), ...Object.keys(templateSettings.perPhoto)]),
+    [perPhotoOverrides, templateSettings.perPhoto],
   );
 
   // Extract deterministic 5-color OKLab palette whenever active photo changes.
@@ -200,7 +200,7 @@ export default function App() {
 
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target;
       if (target instanceof HTMLElement &&
         (target.isContentEditable || target.closest("input, textarea, select, button, summary, a[href]"))) {
@@ -247,10 +247,6 @@ export default function App() {
   /* Export                                                            */
   /* ---------------------------------------------------------------- */
 
-  const selectedRef = React.useRef<Set<string>>(library.selected);
-  selectedRef.current = library.selected;
-  const markExportedRef = React.useRef(library.markExported);
-  markExportedRef.current = library.markExported;
   const handledRef = React.useRef(false);
 
   React.useEffect(() => {
@@ -263,7 +259,6 @@ export default function App() {
     handledRef.current = true;
 
     if (!process.cancelled && !process.error && process.success > 0) {
-      markExportedRef.current([...selectedRef.current]);
       toast.success(`导出完成`, {
         description: `成功 ${process.success} 张 · 跳过 ${process.skipped} 张 · 失败 ${process.failure} 张`,
       });
@@ -507,6 +502,7 @@ export default function App() {
             onToggleSelect={library.toggleSelect}
             onReveal={(path) => void revealInFileManager(path)}
             onRemove={library.removePhoto}
+            onRemoveSelected={library.removeSelected}
             onSelectAll={library.selectAll}
             onInvert={library.invertSelection}
             onClear={library.clearSelection}

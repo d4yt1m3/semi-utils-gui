@@ -244,6 +244,8 @@ pub enum RegionKind {
     MagazineSidebar(&'static str),
     /// One of the `text_segments` of a `watermark_with_timestamp` node.
     TimestampSegment(usize),
+    /// The `caption` of a `camera_body` node.
+    CameraBody,
 }
 
 /// The text regions of every built-in template.
@@ -428,6 +430,86 @@ pub const TEXT_REGIONS: &[(&str, &[TextRegion])] = &[
             TextRegion { id: "subtitle", label: "小字", kind: RegionKind::MagazineSidebar("subtitle") },
         ],
     ),
+    (
+        "柯达Portra胶片条",
+        &[
+            TextRegion { id: "top_left", label: "左上", kind: RegionKind::FilmFrame("top_left") },
+            TextRegion { id: "top_right", label: "右上", kind: RegionKind::FilmFrame("top_right") },
+            TextRegion { id: "bottom_left", label: "左下", kind: RegionKind::FilmFrame("bottom_left") },
+            TextRegion { id: "bottom_right", label: "右下", kind: RegionKind::FilmFrame("bottom_right") },
+        ],
+    ),
+    (
+        "依尔福黑白暗房",
+        &[
+            TextRegion { id: "caption", label: "感光度", kind: RegionKind::RichTextNode(1) },
+        ],
+    ),
+    (
+        "120中画幅6×6方片",
+        &[
+            TextRegion { id: "caption", label: "说明", kind: RegionKind::RichTextNode(0) },
+        ],
+    ),
+    (
+        "博物馆超大留白",
+        &[
+            TextRegion { id: "caption", label: "馆藏标签", kind: RegionKind::RichTextNode(0) },
+        ],
+    ),
+    (
+        "联系印样网格",
+        &[
+            TextRegion { id: "frame_1", label: "帧号 1", kind: RegionKind::RichTextNode(0) },
+            TextRegion { id: "frame_2", label: "帧号 2", kind: RegionKind::RichTextNode(1) },
+            TextRegion { id: "frame_3", label: "帧号 3", kind: RegionKind::RichTextNode(2) },
+            TextRegion { id: "frame_4", label: "帧号 4", kind: RegionKind::RichTextNode(3) },
+        ],
+    ),
+    (
+        "极简黑白线框",
+        &[
+            TextRegion { id: "caption", label: "说明", kind: RegionKind::RichTextNode(0) },
+        ],
+    ),
+    (
+        "暖色大地系",
+        &[
+            TextRegion { id: "caption", label: "说明", kind: RegionKind::RichTextNode(0) },
+        ],
+    ),
+    (
+        "赛博霓虹",
+        &[
+            TextRegion { id: "title", label: "标题", kind: RegionKind::RichTextNode(0) },
+            TextRegion { id: "caption", label: "感光度", kind: RegionKind::RichTextNode(1) },
+        ],
+    ),
+    (
+        "小红书竖版3比4封面",
+        &[
+            TextRegion { id: "title", label: "封面标题", kind: RegionKind::RichTextNode(1) },
+            TextRegion { id: "caption", label: "账号署名", kind: RegionKind::RichTextNode(2) },
+        ],
+    ),
+    (
+        "宝丽来撕边",
+        &[
+            TextRegion { id: "date", label: "日期", kind: RegionKind::RichTextNode(0) },
+        ],
+    ),
+    (
+        "相机机身合成",
+        &[
+            TextRegion { id: "caption", label: "说明", kind: RegionKind::CameraBody },
+        ],
+    ),
+    (
+        "相机机身合成-横版",
+        &[
+            TextRegion { id: "caption", label: "说明", kind: RegionKind::CameraBody },
+        ],
+    ),
 ];
 
 /// The text regions of a template (`None` for a custom template).
@@ -482,6 +564,8 @@ pub enum VisualTarget {
     FilmFrame,
     /// The `glass_card` node of the template.
     GlassCard,
+    /// The `camera_body` node of the template.
+    CameraBody,
     Alignment,
     MagazineSidebar,
     /// The `color_palette` node of the template.
@@ -1217,6 +1301,297 @@ pub const VISUAL_PARAMS: &[(&str, &[VisualParam])] = &[
             },
         ],
     ),
+    (
+        "柯达Portra胶片条",
+        &[
+            VisualParam {
+                id: "frame_color",
+                label: "外框颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#F2EDE4"),
+                target: VisualTarget::Margin,
+            },
+            VisualParam {
+                id: "film_color",
+                label: "胶片颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#2A1F16"),
+                target: VisualTarget::FilmFrame,
+            },
+            VisualParam {
+                id: "hole_color",
+                label: "齿孔颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#F4F3EE"),
+                target: VisualTarget::FilmFrame,
+            },
+            VisualParam {
+                id: "text_color",
+                label: "印字颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#E8A848"),
+                target: VisualTarget::FilmFrame,
+            },
+            VisualParam {
+                id: "strip_ratio",
+                label: "胶片边比例",
+                kind: VisualKind::Number,
+                default: VisualValue::Number(0.16),
+                target: VisualTarget::FilmFrame,
+            },
+        ],
+    ),
+    (
+        "依尔福黑白暗房",
+        &[
+            VisualParam {
+                id: "frame_color",
+                label: "暗房底色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#0E0E10"),
+                target: VisualTarget::Margin,
+            },
+            VisualParam {
+                id: "text_color",
+                label: "片名颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#FFFFFF"),
+                target: VisualTarget::RichText,
+            },
+        ],
+    ),
+    (
+        "120中画幅6×6方片",
+        &[
+            VisualParam {
+                id: "canvas_backdrop",
+                label: "画幅底色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#252420"),
+                target: VisualTarget::CanvasFit,
+            },
+            VisualParam {
+                id: "canvas_padding_vh",
+                label: "画幅留白 (%)",
+                kind: VisualKind::Number,
+                default: VisualValue::Number(11.0),
+                target: VisualTarget::CanvasFit,
+            },
+            VisualParam {
+                id: "text_color",
+                label: "参数颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#DBCEB7"),
+                target: VisualTarget::RichText,
+            },
+        ],
+    ),
+    (
+        "博物馆超大留白",
+        &[
+            VisualParam {
+                id: "frame_color",
+                label: "卡纸颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#FAFAF8"),
+                target: VisualTarget::Margin,
+            },
+            VisualParam {
+                id: "text_color",
+                label: "馆藏标签颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#2E2A24"),
+                target: VisualTarget::RichText,
+            },
+        ],
+    ),
+    (
+        "联系印样网格",
+        &[
+            VisualParam {
+                id: "frame_color",
+                label: "印样底色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#111111"),
+                target: VisualTarget::Margin,
+            },
+            VisualParam {
+                id: "text_color",
+                label: "帧号颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#FFFFFF"),
+                target: VisualTarget::RichText,
+            },
+        ],
+    ),
+    (
+        "极简黑白线框",
+        &[
+            VisualParam {
+                id: "frame_color",
+                label: "细线颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#D0D0CC"),
+                target: VisualTarget::Margin,
+            },
+            VisualParam {
+                id: "text_color",
+                label: "参数颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#5F5F5F"),
+                target: VisualTarget::RichText,
+            },
+        ],
+    ),
+    (
+        "暖色大地系",
+        &[
+            VisualParam {
+                id: "frame_color",
+                label: "留白底色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#F2ECE2"),
+                target: VisualTarget::Margin,
+            },
+            VisualParam {
+                id: "text_color",
+                label: "题注颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#1A1A1A"),
+                target: VisualTarget::RichText,
+            },
+        ],
+    ),
+    (
+        "赛博霓虹",
+        &[
+            VisualParam {
+                id: "frame_color",
+                label: "霓虹描边颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#00FFF0"),
+                target: VisualTarget::Margin,
+            },
+            VisualParam {
+                id: "text_color",
+                label: "标题霓虹色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#00FFF0"),
+                target: VisualTarget::RichText,
+            },
+        ],
+    ),
+    (
+        "小红书竖版3比4封面",
+        &[
+            VisualParam {
+                id: "canvas_backdrop",
+                label: "封面底色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#E9E4DF"),
+                target: VisualTarget::CanvasFit,
+            },
+            VisualParam {
+                id: "canvas_padding_vh",
+                label: "封面留白 (%)",
+                kind: VisualKind::Number,
+                default: VisualValue::Number(0.0),
+                target: VisualTarget::CanvasFit,
+            },
+            VisualParam {
+                id: "text_color",
+                label: "标题颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#FFFFFF"),
+                target: VisualTarget::RichText,
+            },
+        ],
+    ),
+    (
+        "宝丽来撕边",
+        &[
+            VisualParam {
+                id: "frame_color",
+                label: "相纸颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#FBFAF6"),
+                target: VisualTarget::Margin,
+            },
+            VisualParam {
+                id: "text_color",
+                label: "日期颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#344A67"),
+                target: VisualTarget::RichText,
+            },
+        ],
+    ),
+    (
+        "相机机身合成",
+        &[
+            VisualParam {
+                id: "camera_background",
+                label: "卡片底色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#F4F2ED"),
+                target: VisualTarget::CameraBody,
+            },
+            VisualParam {
+                id: "photo_fit",
+                label: "照片填充",
+                kind: VisualKind::Enum,
+                default: VisualValue::Enum("cover"),
+                target: VisualTarget::CameraBody,
+            },
+            VisualParam {
+                id: "body_padding",
+                label: "机身留白 (%)",
+                kind: VisualKind::Number,
+                default: VisualValue::Number(6.0),
+                target: VisualTarget::CameraBody,
+            },
+            VisualParam {
+                id: "caption_color",
+                label: "说明颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#8A8580"),
+                target: VisualTarget::CameraBody,
+            },
+        ],
+    ),
+    (
+        "相机机身合成-横版",
+        &[
+            VisualParam {
+                id: "camera_background",
+                label: "卡片底色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#F4F2ED"),
+                target: VisualTarget::CameraBody,
+            },
+            VisualParam {
+                id: "photo_fit",
+                label: "照片填充",
+                kind: VisualKind::Enum,
+                default: VisualValue::Enum("cover"),
+                target: VisualTarget::CameraBody,
+            },
+            VisualParam {
+                id: "body_padding",
+                label: "机身留白 (%)",
+                kind: VisualKind::Number,
+                default: VisualValue::Number(5.0),
+                target: VisualTarget::CameraBody,
+            },
+            VisualParam {
+                id: "caption_color",
+                label: "说明颜色",
+                kind: VisualKind::Color,
+                default: VisualValue::Color("#8A8580"),
+                target: VisualTarget::CameraBody,
+            },
+        ],
+    ),
 ];
 
 /// The visual parameters of a template (`None` for a custom template).
@@ -1507,6 +1882,9 @@ fn apply_text_settings(
                 }
                 RegionKind::TimestampSegment(index) => {
                     apply_to_timestamp_segment(node, index, setting, resolved.as_deref());
+                }
+                RegionKind::CameraBody => {
+                    apply_to_composite_text(node, "camera_body", "caption", setting, resolved.as_deref());
                 }
             }
         }
@@ -1862,10 +2240,31 @@ fn apply_visual_settings(
         let Some(value) = settings.visual.get(param.id) else {
             continue;
         };
-        for node in nodes.iter_mut() {
-            if !target_matches(param.target, node) {
+        // BEGIN GENERATED VISUAL NODE SCOPE
+        let scoped_nodes: Option<&[usize]> = match (template_name.unwrap_or_default(), param.id) {
+            ("柯达Portra胶片条", "frame_color") => Some(&[4]),
+            ("依尔福黑白暗房", "frame_color") => Some(&[4]),
+            ("依尔福黑白暗房", "text_color") => Some(&[5]),
+            ("120中画幅6×6方片", "text_color") => Some(&[4]),
+            ("博物馆超大留白", "frame_color") => Some(&[2]),
+            ("联系印样网格", "frame_color") => Some(&[2, 14]),
+            ("极简黑白线框", "frame_color") => Some(&[2]),
+            ("极简黑白线框", "text_color") => Some(&[4]),
+            ("暖色大地系", "frame_color") => Some(&[2]),
+            ("暖色大地系", "text_color") => Some(&[4]),
+            ("赛博霓虹", "frame_color") => Some(&[1]),
+            ("赛博霓虹", "text_color") => Some(&[7]),
+            ("小红书竖版3比4封面", "text_color") => Some(&[6]),
+            ("宝丽来撕边", "frame_color") => Some(&[0]),
+            _ => None,
+        };
+        for (index, node) in nodes.iter_mut().enumerate() {
+            if scoped_nodes.is_some_and(|indices| !indices.contains(&index))
+                || !target_matches(param.target, node)
+            {
                 continue;
             }
+        // END GENERATED VISUAL NODE SCOPE
             apply_visual_param(node, param, value, &geometry);
         }
     }
@@ -1888,6 +2287,7 @@ fn target_matches(target: VisualTarget, node: &Json) -> bool {
         VisualTarget::Blur => processor == "blur",
         VisualTarget::FilmFrame => processor == "film_frame",
         VisualTarget::GlassCard => processor == "glass_card",
+        VisualTarget::CameraBody => processor == "camera_body",
         VisualTarget::Alignment => processor == "alignment",
         VisualTarget::MagazineSidebar => processor == "magazine_sidebar",
         VisualTarget::ColorPalette => processor == "color_palette",
@@ -2006,6 +2406,9 @@ fn apply_visual_param(
                 "date_inset" => set_ratio(node, "inset_vh", number),
                 "sidebar_width" => set_ratio(node, "sidebar_width", number),
                 "tint_opacity" => set_ratio(node, "tint_opacity", number),
+                // The margin around the camera body (a percentage of the body
+                // width, like the `padding` of the `camera_body` filter).
+                "body_padding" => set_ratio(node, "padding", number),
                 "card_height_vh" => {
                     set_ratio(node, "card_height_vh", number);
                 }
@@ -2076,6 +2479,11 @@ fn apply_visual_param(
                 "palette_background" => {
                     set_color(node, "background", &color);
                 }
+                // The paper and the caption colour of the `camera_body` filter.
+                "camera_background" => {
+                    set_color(node, "background", &color);
+                }
+                "caption_color" => set_color(node, "caption_color", &color),
                 _ => {}
             }
         }
@@ -2090,6 +2498,13 @@ fn apply_visual_param(
                         return;
                     }
                     set_string(node, "shape", &text);
+                }
+                // The fill mode of the photo inside the screen.
+                "photo_fit" => {
+                    if !matches!(text.as_str(), "cover" | "contain") {
+                        return;
+                    }
+                    set_string(node, "photo_fit", &text);
                 }
                 _ => {}
             }

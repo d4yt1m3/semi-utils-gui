@@ -1,0 +1,68 @@
+[
+  {
+    "processor_name": "vignette",
+    "amount": 0.05,
+    "radius": 0.8
+  },
+  {
+    "processor_name": "margin",
+    "color": "#E0E0DC",
+    "top_margin": 0,
+    "right_margin": 0,
+    "bottom_margin": "{{ [[vh(0.2), 2] | max, 1] | max }}",
+    "left_margin": 0
+  },
+  {
+    "processor_name": "margin",
+    "color": "#FAFAF8",
+    "top_margin": "{{ [[vh(20), vw(20)] | min, 1] | max }}",
+    "right_margin": "{{ [[vh(20), vw(20)] | min, 1] | max }}",
+    "bottom_margin": "{{ [[vh(24), vw(24)] | min, 1] | max }}",
+    "left_margin": "{{ [[vh(20), vw(20)] | min, 1] | max }}"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "无题 · UNTITLED",
+    "color": "#2E2A24",
+    "height": "{{ [[vh(1.85), vw(1.85)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "AlibabaPuHuiTi-2-45-Light.otf"
+  },
+  {
+    "processor_name": "multi_rich_text",
+    "text_segments": [
+      {
+        "text": "{{ (exif.DateTimeOriginal or exif.CreateDate or exif.DateCreated | default('2024') | string)[:4] }}",
+        "color": "#8A857B",
+        "font_path": "AlibabaPuHuiTi-2-45-Light.otf",
+        "trim": true
+      },
+      {
+        "text": "艺术微喷",
+        "color": "#8A857B",
+        "font_path": "AlibabaPuHuiTi-2-45-Light.otf",
+        "trim": true
+      },
+      {
+        "text": "60 × 90 cm",
+        "color": "#8A857B",
+        "font_path": "AlibabaPuHuiTi-2-45-Light.otf",
+        "trim": true
+      }
+    ],
+    "height": "{{ [[vh(1.25), vw(1.25)] | min, 1] | max }}",
+    "text_spacing": "{{ [[vh(1.5), vw(1.5)] | min, 2] | max }}",
+    "text_alignment": "center"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      3,
+      4,
+      5
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "right",
+    "offsets": "{{ [[0,0], [[vh(20), vw(20)] | min, [vh(12.3), vw(12.3)] | min], [[vh(20), vw(20)] | min, [vh(9.8), vw(9.8)] | min]] }}"
+  }
+]

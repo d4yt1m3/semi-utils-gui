@@ -11,7 +11,9 @@ pub fn category(name: &str) -> &'static str {
     match name {
         "blur" | "resize" | "trim" | "margin" | "margin_with_ratio" | "watermark"
         | "watermark_with_timestamp" | "rounded_corner" | "shadow" | "crop" | "canvas_fit"
-        | "film_frame" | "glass_card" | "magazine_sidebar" | "signature" => "filter",
+        | "film_frame" | "glass_card" | "magazine_sidebar" | "signature" | "monochrome"
+        | "scanlines" | "glitch" | "grain" | "glow" | "torn_edge" | "vignette"
+        | "camera_body" => "filter",
         "solid_color" | "gradient_color" | "rich_text" | "multi_rich_text" | "image"
         | "color_palette" => "generator",
         "alignment" | "concat" => "merger",
@@ -44,6 +46,14 @@ pub fn run(
         "glass_card" => crate::engine::filters::glass_card(context, resources),
         "magazine_sidebar" => crate::engine::filters::magazine_sidebar(context, resources),
         "signature" => crate::engine::filters::signature(context, resources),
+        "monochrome" => crate::engine::filters::monochrome(context),
+        "scanlines" => crate::engine::filters::scanlines(context),
+        "glitch" => crate::engine::filters::glitch(context),
+        "grain" => crate::engine::filters::grain(context),
+        "glow" => crate::engine::filters::glow(context),
+        "torn_edge" => crate::engine::filters::torn_edge(context),
+        "vignette" => crate::engine::filters::vignette(context),
+        "camera_body" => crate::engine::filters::camera_body(context, resources),
         "solid_color" => crate::engine::generators::solid_color(context),
         "gradient_color" => crate::engine::generators::gradient_color(context),
         "rich_text" => crate::engine::generators::rich_text(context, resources),

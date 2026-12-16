@@ -14,8 +14,12 @@ permissions:
 
 jobs:
   build:
-    name: Type check, test and build
-    runs-on: macos-latest
+    name: Type check, test and build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout repository source code

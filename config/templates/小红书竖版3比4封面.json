@@ -1,0 +1,72 @@
+[
+  {
+    "processor_name": "crop",
+    "width": "{{ [vw(100), vh(75)] | min }}",
+    "height": "{{ [vh(100), vw(133.333333)] | min }}"
+  },
+  {
+    "processor_name": "canvas_fit",
+    "ratio": "3:4",
+    "backdrop": "solid",
+    "color": "{{ palette_bg }}",
+    "padding_vh": 0,
+    "fit_inside": true
+  },
+  {
+    "processor_name": "glow",
+    "radius": 14,
+    "intensity": 0.06,
+    "color": "#FFD9A0"
+  },
+  {
+    "processor_name": "vignette",
+    "amount": 0.2,
+    "radius": 0.66
+  },
+  {
+    "processor_name": "gradient_color",
+    "width": "{{ [vw(100), vh(75)] | min }}",
+    "height": "{{ [vh(100), vw(133.333333)] | min }}",
+    "start_color": "#00000000",
+    "end_color": "#000000E2",
+    "direction": "vertical",
+    "interpolate_method": "ease_in"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "P H O T O G R A P H Y   ·   V O L . 0 7",
+    "color": "#FFFFFFD0",
+    "height": "{{ [[vh(1.55), vw(1.55)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "Roboto-Light.ttf"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "今日影像",
+    "color": "#FFFFFF",
+    "height": "{{ [[vh(6.6), vw(6.6)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "AlibabaPuHuiTi-2-85-Bold.otf"
+  },
+  {
+    "processor_name": "rich_text",
+    "text": "@摄影日记",
+    "color": "#FFFFFFB0",
+    "height": "{{ [[vh(1.95), vw(1.95)] | min, 1] | max }}",
+    "trim": true,
+    "font_path": "AlibabaPuHuiTi-2-45-Light.otf"
+  },
+  {
+    "processor_name": "alignment",
+    "select": [
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "vertical_alignment": "bottom",
+    "horizontal_alignment": "left",
+    "offsets": "{{ [[0,0], [0,0], [-([vh(6.5), vw(6.5)] | min), [vh(19.6), vw(19.6)] | min], [-([vh(6.5), vw(6.5)] | min), [vh(11.2), vw(11.2)] | min], [-([vh(6.5), vw(6.5)] | min), [vh(7.2), vw(7.2)] | min]] }}"
+  }
+]
