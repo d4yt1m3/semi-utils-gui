@@ -2969,11 +2969,16 @@ mod tests {
         let landscape = render_camera_body(config.clone(), Img::new(600, 400, ink)).unwrap();
         assert_eq!((landscape.width, landscape.height), (1536, 1024));
         assert_eq!(landscape.pixel(0, 0), paper);
-        assert_eq!(landscape.pixel(573, 682), ink);
+        // The active LCD sits inside the black glass, with a wider left bezel.
+        assert_ne!(landscape.pixel(230, 682), ink);
+        assert_eq!(landscape.pixel(600, 682), ink);
+        assert_ne!(landscape.pixel(960, 682), ink);
         assert_ne!(landscape.pixel(1100, 682), ink);
         let portrait = render_camera_body(config, Img::new(400, 600, ink)).unwrap();
         assert_eq!((portrait.width, portrait.height), (2048, 1536));
-        assert_eq!(portrait.pixel(682, 963), ink);
+        assert_ne!(portrait.pixel(682, 575), ink);
+        assert_eq!(portrait.pixel(682, 935), ink);
+        assert_ne!(portrait.pixel(682, 1305), ink);
         assert_ne!(portrait.pixel(682, 436), ink);
         assert_eq!(portrait.pixel(2047, 1535), ink);
     }
