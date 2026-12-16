@@ -86,6 +86,9 @@ fn render_and_protect_inputs() {
     call(root, &["inspect", "in/竖 图.png"], "", 0);
     let mut request = json!({"command":"render","inputs":["in"],"template":"相机机身合成",
         "style":{"template_settings":{"visual":{"camera_model":"FUJIFILM X-T3"}}},"output_dir":"out"});
+    fs::create_dir(root.join("out")).unwrap();
+    let existing = root.join("out/竖 图.tmp");
+    fs::write(&existing, b"keep").unwrap();
     let first = call(root, &["run"], &request.to_string(), 0);
     assert_eq!(first["success"], 1);
     let exported = root.join("out/竖 图.jpg");
@@ -117,5 +120,6 @@ fn render_and_protect_inputs() {
     );
     assert_eq!(mixed["failure"], 1);
     assert_eq!(mixed["success"], 1);
+    assert_eq!(fs::read(existing).unwrap(), b"keep");
     assert_eq!(fs::read(photo).unwrap(), original);
 }

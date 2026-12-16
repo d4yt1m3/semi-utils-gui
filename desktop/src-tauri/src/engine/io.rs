@@ -270,15 +270,17 @@ fn hex(bytes: &[u8]) -> String {
 
 /// Writes a file atomically (temporary file + rename).
 pub fn write_atomic(path: &Path, content: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|err| format!("无法创建目录 {}: {err}", parent.display()))?;
-    }
-    let temporary = path.with_extension("tmp");
-    std::fs::write(&temporary, content)
-        .map_err(|err| format!("无法写入 {}: {err}", temporary.display()))?;
-    std::fs::rename(&temporary, path)
-        .map_err(|err| format!("无法重命名 {}: {err}", temporary.display()))?;
+    use std::io::Write;
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    std::fs::create_dir_all(parent)
+        .map_err(|err| format!("无法创建目录 {}: {err}", parent.display()))?;
+    // A fixed <stem>.tmp can belong to the user or another simultaneous export.
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)
+        .map_err(|err| format!("无法创建临时文件 {}: {err}", parent.display()))?;
+    temporary.write_all(content)
+        .map_err(|err| format!("无法写入 {}: {err}", path.display()))?;
+    temporary.persist(path)
+        .map_err(|err| format!("无法保存 {}: {err}", path.display()))?;
     Ok(())
 }
 
