@@ -1444,9 +1444,9 @@ pub fn glass_card(context: &mut PipelineContext, resources: &Resources) -> Resul
 // ===========================================================================
 //
 // The body images and the screen coordinates are bundled in
-// `resources/camera_bodies` and come from two open source projects (see the
-// "致谢" section of the README). Every body PNG is a photograph of the camera
-// back with transparent surroundings; the screen is punched out of the body
+// `resources/camera_bodies` (see README for asset provenance).
+// Each PNG depicts the back of a camera on a transparent background.
+// The screen is punched out of the body
 // and the photo is pasted underneath, so that it shows through the window.
 
 /// One entry of `resources/camera_bodies/catalog.json`.
@@ -2918,6 +2918,10 @@ mod tests {
                 .map(|profile| profile.slug.clone())
                 .unwrap_or_default()
         };
+        for model in ["X-T3", "XT3", "FUJIFILM X-T3", "x-t3"] {
+            assert_eq!(matched("FUJIFILM", model), "fujifilm_x_t3");
+        }
+        assert_eq!(matched("FUJIFILM", "X-T30"), "");
         assert_eq!(matched("NIKON CORPORATION", "NIKON Z 9"), "nikon_z9");
         assert_eq!(matched("NIKON CORPORATION", "NIKON Z 6_2"), "nikon_z6_ii");
         assert_eq!(matched("NIKON CORPORATION", "NIKON Z 6"), "nikon_z6");
@@ -2955,6 +2959,23 @@ mod tests {
         camera_body(&mut context, &resources)?;
         let buffer = context.get_buffer()?;
         Ok((*buffer[0]).clone())
+    }
+
+    #[test]
+    fn fujifilm_x_t3_fits_both_orientations_from_exif() {
+        let ink = [12, 163, 211, 255];
+        let paper = [244, 242, 237, 255];
+        let config = json!({"exif":{"Make":"FUJIFILM","Model":"X-T3"}, "padding":0, "compare_gap":0});
+        let landscape = render_camera_body(config.clone(), Img::new(600, 400, ink)).unwrap();
+        assert_eq!((landscape.width, landscape.height), (1536, 1024));
+        assert_eq!(landscape.pixel(0, 0), paper);
+        assert_eq!(landscape.pixel(573, 682), ink);
+        assert_ne!(landscape.pixel(1100, 682), ink);
+        let portrait = render_camera_body(config, Img::new(400, 600, ink)).unwrap();
+        assert_eq!((portrait.width, portrait.height), (2048, 1536));
+        assert_eq!(portrait.pixel(682, 963), ink);
+        assert_ne!(portrait.pixel(682, 436), ink);
+        assert_eq!(portrait.pixel(2047, 1535), ink);
     }
 
     #[test]

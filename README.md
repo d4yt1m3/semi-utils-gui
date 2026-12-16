@@ -222,18 +222,20 @@ pnpm dlx @tauri-apps/cli@2 build
 
 竖图使用左右拼图。左侧机身逆时针旋转 90°，屏幕内的照片与机身下方的参数保持正向，右侧等比显示完整原图。横图和方图沿用原有布局。
 
-本项目的「相机机身合成」模板使用了以下开源项目的机身图与屏幕坐标数据：
+富士 X-T3 使用 AI 生成的银黑款机身示意图，参考[实机背面布局](https://www.resetdigitale.it/fotocamera-fuji-fujifilm-x-t3-18-55-silver-p88132.html)独立标定屏幕坐标。选择相机机身合成模板后，应用会读取照片中的 X-T3 或 XT3 机型信息。
+
+其他机身图与屏幕坐标数据来自以下开源项目：
 
 - **[see-through-camera](https://github.com/AaronyfDesign/see-through-camera)** — Apache License 2.0
   提供 Nikon / Sony / Canon / Hasselblad 等机型的机身图与屏幕四角坐标。
 - **[FotoFrame](https://github.com/h2fe1/FotoFrame)** — MIT License
   提供 Leica / Panasonic / Ricoh / Hasselblad / Sony 等机型的机身图与 EXIF 匹配规则。
 
-机身图版权归各原作者所有，本项目仅按上述许可证使用。感谢两位作者的公开分享。
+上述两个项目的机身图版权归各原作者所有，本项目仅按上述许可证使用。感谢两位作者的公开分享。
 
 机身资源位于 [`desktop/src-tauri/resources/camera_bodies`](desktop/src-tauri/resources/camera_bodies)：
 `catalog.json` 是合并后的统一清单（机型、屏幕四角坐标、EXIF 匹配规则），
-`LICENSES/` 保留了上述两个项目的许可证原文。图片按长边 1600 px 重新采样并
+`LICENSES/` 保留了上述两个项目的许可证原文。上游图片按长边 1600 px 重新采样并
 保留 alpha 通道，屏幕坐标同步等比缩放。
 
 ## 许可证
