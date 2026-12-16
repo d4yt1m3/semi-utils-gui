@@ -57,6 +57,24 @@ export const LEGACY_BLUR_TEMPLATES = new Set([
   "背景模糊", "尼康专用背景模糊", "索尼专用背景模糊", "富士专用背景模糊",
 ]);
 
+// Keep the files and schema available for saved configurations and custom copies.
+const PAUSED_TEMPLATES = new Set([
+  "联系印样网格", "赛博霓虹", "小红书竖版3比4封面", "宝丽来撕边",
+  "磨砂玻璃浮卡", "杂志边栏", "65比24全景留边", "博物馆超大留白",
+  "暖色大地系", "135胶片底片", "哈苏中画幅1比1", "文件夹名+右下角参数",
+  "右下角参数", "橙色日期压印",
+  "极简黑白线框", "120中画幅6×6方片", "依尔福黑白暗房", "柯达Portra胶片条",
+  "拍立得", "电影宽银幕", "暗黑徕卡极简", "暗房黑边留白", POSTCARD_TEMPLATE,
+]);
+
+export function galleryTemplates(names: readonly string[], active?: string) {
+  const smartBlur = names.includes(SMART_BLUR_TEMPLATE);
+  return names.filter((name) =>
+    name === active ||
+    (!PAUSED_TEMPLATES.has(name) && !(smartBlur && LEGACY_BLUR_TEMPLATES.has(name))),
+  );
+}
+
 /** Deterministic accent color used for the fallback card of a custom template. */
 export function templateAccent(templateName: string): string {
   let hash = 0;

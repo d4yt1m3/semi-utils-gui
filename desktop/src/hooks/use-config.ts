@@ -10,7 +10,7 @@ import {
   saveConfig as saveConfigCommand,
 } from "@/lib/tauri";
 import type { AppConfigResponse } from "@/lib/types";
-import { LEGACY_BLUR_TEMPLATES, SMART_BLUR_TEMPLATE } from "@/lib/templates";
+import { galleryTemplates, LEGACY_BLUR_TEMPLATES, SMART_BLUR_TEMPLATE } from "@/lib/templates";
 
 export interface ConfigDraft {
   input_folder: string;
@@ -260,7 +260,7 @@ export function useConfig() {
         await deleteTemplateCommand(name);
         const next = await refreshTemplates();
         if (draft.template_name === name) {
-          const fallback = next.find((item) => item !== name) ?? "";
+          const fallback = galleryTemplates(next).find((item) => item !== name) ?? "";
           if (fallback) {
             try {
               const content = await getTemplate(fallback);

@@ -16,6 +16,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   builtinTemplatePreview,
+  galleryTemplates,
   groupTemplatesByCategory,
   POSTCARD_TEMPLATE,
   TEMPLATE_CATEGORIES,
@@ -27,7 +28,6 @@ import { isSignatureKey } from "@/lib/signatures";
 import { cn } from "@/lib/utils";
 
 const FAVORITES_KEY = "semi-utils-template-favorites";
-const GALLERY_CATEGORIES = [{ id: "favorites", label: "收藏" } as const, ...TEMPLATE_CATEGORIES];
 type GalleryCategory = TemplateCategoryId | "favorites";
 
 export interface TemplateGalleryProps {
@@ -43,7 +43,7 @@ export interface TemplateGalleryProps {
 }
 
 export function TemplateGallery({
-  templates,
+  templates: allTemplates,
   activeTemplate,
   labels,
   previews,
@@ -51,10 +51,19 @@ export function TemplateGallery({
   onDelete,
   onAddSignature,
 }: TemplateGalleryProps) {
+  const templates = React.useMemo(
+    () => galleryTemplates(allTemplates, activeTemplate),
+    [allTemplates, activeTemplate],
+  );
   const groups = React.useMemo(
     () => groupTemplatesByCategory(templates),
     [templates],
   );
+
+  const categories = [
+    { id: "favorites", label: "收藏" } as const,
+    ...TEMPLATE_CATEGORIES.filter(({ id }) => id !== "frame" || groups.frame.length > 0),
+  ];
 
   const [category, setCategory] = React.useState<GalleryCategory>(() =>
     activeTemplate
@@ -68,7 +77,7 @@ export function TemplateGallery({
   React.useEffect(() => writePreference(FAVORITES_KEY, favorites), [favorites]);
   const favoriteTemplates = templates.filter((name) => favorites.includes(name));
   const searching = query.trim().length > 0;
-  const categoryLabel = GALLERY_CATEGORIES.find((item) => item.id === category)?.label;
+  const categoryLabel = categories.find((item) => item.id === category)?.label;
 
   // Roving tab index — only the browsed category is in the tab order.
   const tabRefs = React.useRef<
@@ -81,11 +90,11 @@ export function TemplateGallery({
   };
 
   const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
-    const index = GALLERY_CATEGORIES.findIndex((item) => item.id === category);
+    const index = categories.findIndex((item) => item.id === category);
     const step = (delta: number) => {
       const next =
-        GALLERY_CATEGORIES[
-          (index + delta + GALLERY_CATEGORIES.length) % GALLERY_CATEGORIES.length
+        categories[
+          (index + delta + categories.length) % categories.length
         ];
       focusCategory(next.id);
     };
@@ -102,11 +111,11 @@ export function TemplateGallery({
         break;
       case "Home":
         event.preventDefault();
-        focusCategory(GALLERY_CATEGORIES[0].id);
+        focusCategory(categories[0].id);
         break;
       case "End":
         event.preventDefault();
-        focusCategory(GALLERY_CATEGORIES[GALLERY_CATEGORIES.length - 1].id);
+        focusCategory(categories[categories.length - 1].id);
         break;
       default:
         break;
@@ -172,7 +181,7 @@ export function TemplateGallery({
         aria-label="模板分类"
         className="scrollbar-thin -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1"
       >
-        {GALLERY_CATEGORIES.map((item) => {
+        {categories.map((item) => {
           const isBrowsing = item.id === category;
           const holdsActive = item.id === activeCategory;
           return (
