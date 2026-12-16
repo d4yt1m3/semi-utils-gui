@@ -1830,7 +1830,7 @@ fn cover_crop(
 /// | `body_scale` | The scale of the card (capped by the `max_body_scale` of the profile) |
 /// | `screen_radius` | Overrides the corner radius of the screen (in PNG pixels) |
 /// | `caption` | The caption under the body (Jinja is rendered by the template layer) |
-/// | `compare` | Shows the original photo under the card |
+/// | `compare` | Shows the original below for landscapes or on the right for portraits (on by default for portraits) |
 /// | `aspect` | Pads the card to a poster ratio (`4:5`) |
 pub fn camera_body(context: &mut PipelineContext, resources: &Resources) -> Result<(), String> {
     let dir = camera_bodies_dir(resources).ok_or_else(|| {
@@ -1932,25 +1932,33 @@ pub fn camera_body(context: &mut PipelineContext, resources: &Resources) -> Resu
     };
 
     let (quad_left, quad_top, quad_width, quad_height) = profile.screen_rect();
-    let screen_x = margin + (quad_left * scale).round() as u32;
-    let screen_y = margin + (quad_top * scale).round() as u32;
-    let screen_w = (quad_width * scale).round().max(1.0) as u32;
-    let screen_h = (quad_height * scale).round().max(1.0) as u32;
+    let left = (quad_left * scale).round() as u32;
+    let top = (quad_top * scale).round() as u32;
+    let width = (quad_width * scale).round().max(1.0) as u32;
+    let height = (quad_height * scale).round().max(1.0) as u32;
     let screen_radius = (radius * scale) as f32;
-
-    // The photo bleeds a little under the opaque bezel so that no seam shows
-    // between the punched window and the body (see `web/app.js` of
-    // see-through-camera).
     let bleed = 2u32;
-    let window_w = screen_w + bleed * 2;
-    let window_h = screen_h + bleed * 2;
 
     let buffer = context.get_buffer()?;
     let mut result: Buffer = Vec::with_capacity(buffer.len());
 
     for photo in buffer {
-        let card_width = body_width + margin * 2;
-        let card_height = body_height + margin + bottom_margin;
+        let portrait = photo.height > photo.width;
+        // Rotate only the camera. Map the screen rectangle with the same
+        // counterclockwise turn before fitting the upright photo.
+        let (mut body_layer, x, y, screen_w, screen_h) = if portrait {
+            let rotated = Img::from_rgba8(image::imageops::rotate270(&body_image.to_rgba8()));
+            (rotated, top, body_width.saturating_sub(left + width), height, width)
+        } else {
+            (body_image.clone(), left, top, width, height)
+        };
+        let screen_x = margin + x;
+        let screen_y = margin + y;
+        // Bleed under the bezel to avoid seams.
+        let window_w = screen_w + bleed * 2;
+        let window_h = screen_h + bleed * 2;
+        let card_width = body_layer.width + margin * 2;
+        let card_height = body_layer.height + margin + bottom_margin;
         let mut canvas = Img::new(card_width, card_height, background);
 
         // 1. The window: the photo, fitted into the screen of the camera.
@@ -1997,11 +2005,10 @@ pub fn camera_body(context: &mut PipelineContext, resources: &Resources) -> Resu
         );
 
         // 2. The body, with the screen punched out at exactly the profile quad.
-        let mut body_layer = body_image.clone();
         mask_rounded_rect(
             &mut body_layer,
-            screen_x - margin,
-            screen_y - margin,
+            x,
+            y,
             screen_w,
             screen_h,
             screen_radius,
@@ -2044,28 +2051,29 @@ pub fn camera_body(context: &mut PipelineContext, resources: &Resources) -> Resu
             }
         }
 
-        // 5. The original photo under the card (the comparison view).
-        let card = if context.get_bool("compare", false) {
-            let gap = ((card_width as f64) * context.get_float("compare_gap", 3.0).clamp(0.0, 20.0)
-                / 100.0)
-                .round()
-                .max(0.0) as u32;
-            let compare_w = card_width;
-            let compare_h = ((photo.height as f64) * compare_w as f64 / photo.width.max(1) as f64)
-                .round()
-                .max(1.0) as u32;
-            let fitted = photo.resize(compare_w, compare_h);
-            let mut tall = Img::new(card_width, card_height + gap + compare_h, background);
-            tall.paste_masked(&canvas, 0, 0);
-            tall.paste_masked(&fitted, 0, (card_height + gap) as i64);
-            tall
+        // Match the long edge of the card without cropping the original.
+        let compare = context.get_bool("compare", portrait);
+        let card = if compare {
+            let edge = if portrait { card_height } else { card_width };
+            let gap = (edge as f64 * context.get_float("compare_gap", 3.0).clamp(0.0, 20.0)
+                / 100.0).round() as u32;
+            let (w, h, dx, dy) = if portrait {
+                let w = (card_height as f64 * source_w / source_h).round().max(1.0) as u32;
+                (w, card_height, card_width + gap, 0)
+            } else {
+                let h = (card_width as f64 * source_h / source_w).round().max(1.0) as u32;
+                (card_width, h, 0, card_height + gap)
+            };
+            let mut pair = Img::new(dx + w, dy + h, background);
+            pair.paste_masked(&canvas, 0, 0);
+            pair.paste_masked(&photo.resize(w, h), dx as i64, dy as i64);
+            pair
         } else {
             canvas
         };
 
-        // 6. Grow the card to the requested poster aspect ratio (the card is
-        //    centred vertically, the extra space keeps the paper colour).
-        let card = if aspect.is_empty() {
+        // A side-by-side pair must not inherit the single card's 4:5 padding.
+        let card = if aspect.is_empty() || (portrait && compare) {
             card
         } else {
             let target = aspect.split_once(':').and_then(|(width, height)| {
@@ -3051,6 +3059,25 @@ mod tests {
     }
 
     #[test]
+    fn portrait_rotates_only_the_camera_and_keeps_the_full_photo_on_the_right() {
+        let red = [220, 30, 20, 255];
+        let blue = [20, 50, 210, 255];
+        let mut photo = Img::new(400, 600, red);
+        photo.paste(&Img::new(400, 300, blue), 0, 300);
+        for config in [
+            json!({"body":"nikon_z9", "padding":0, "compare_gap":0, "aspect":"4:5"}),
+            json!({"body":"nikon_z9", "padding":0, "compare_gap":0, "compare":true, "photo_fit":"contain"}),
+        ] {
+            let out = render_camera_body(config, photo.clone()).unwrap();
+            assert_eq!((out.width, out.height), (610 + 479, 718));
+            assert_eq!(out.pixel(338, 350), red);
+            assert_eq!(out.pixel(338, 530), blue);
+            assert_eq!(out.pixel(610, 0), red);
+            assert_eq!(out.pixel(out.width - 1, out.height - 1), blue);
+        }
+    }
+
+    #[test]
     fn camera_body_cover_fills_the_screen_of_a_portrait_photo() {
         // A portrait photo with a 60 px border on each side and a flat centre.
         // Cover must keep the whole width of the photo, so the screen shows the
@@ -3067,14 +3094,13 @@ mod tests {
             }
         }
         // `padding: 0` keeps the card exactly the size of the body, so the
-        // screen sits at the quad of the Nikon Z 9 profile: (153,257) 245x163.
+        // rotated Nikon Z 9 screen starts at (257, 718 - 153 - 245).
         let out = render_camera_body(
             json!({"body": "nikon_z9", "padding": 0, "background": "#F4F2ED"}),
             photo,
         )
         .unwrap();
-        let (left, top, width, height) = (153u32, 257u32, 245u32, 163u32);
-        let _ = height;
+        let (left, top, width, height) = (257u32, 320u32, 163u32, 245u32);
         // 1/8 into the screen still lands inside the 60 px border of the photo
         // (source x = 400/8 = 50) when the crop keeps the full width.
         let probe = out.pixel(left + width / 8, top + 20);

@@ -49,10 +49,10 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 
 ## 模板预览
 
-内置模板按四个分组组织，完整清单如下。预览图由应用内置，指向
+画廊默认展示 9 套。另有 4 套旧版模糊模板由智能背景模糊替代，23 套暂时隐藏。旧配置中正在使用的暂隐藏模板会保留到切换为止。以下列出全部内置资源。预览图由应用内置，指向
 [`desktop/public/previews/`](desktop/public/previews)。
 
-### 背景模糊（7，画廊显示 3）
+### 背景模糊（7，画廊显示 2）
 
 | 模板 | 预览 |
 | --- | --- |
@@ -74,7 +74,7 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 | 色卡画廊 | [![色卡画廊](./desktop/public/previews/palette_gallery.jpeg)](./desktop/public/previews/palette_gallery.jpeg) |
 | 美术馆卡纸 | [![美术馆卡纸](./desktop/public/previews/museum_mat.jpeg)](./desktop/public/previews/museum_mat.jpeg) |
 
-### 参数水印（7）
+### 参数水印（7，画廊显示 2）
 
 | 模板 | 预览 |
 | --- | --- |
@@ -86,7 +86,7 @@ Semi-Utils Pro 是一个基于 **Tauri v2** 的跨平台桌面工具。界面用
 | 相机机身合成 | [![相机机身合成](./desktop/public/previews/camera_body.jpeg)](./desktop/public/previews/camera_body.jpeg) |
 | 相机机身合成-横版 | [![相机机身合成-横版](./desktop/public/previews/camera_body_wide.jpeg)](./desktop/public/previews/camera_body_wide.jpeg) |
 
-### 边框与画幅（17）
+### 边框与画幅（17，画廊暂时隐藏）
 
 | 模板 | 预览 |
 | --- | --- |
@@ -219,6 +219,8 @@ pnpm dlx @tauri-apps/cli@2 build
 ## 致谢
 
 ### 相机机身屏幕合成
+
+竖图使用左右拼图。左侧机身逆时针旋转 90°，屏幕内的照片与机身下方的参数保持正向，右侧等比显示完整原图。横图和方图沿用原有布局。
 
 本项目的「相机机身合成」模板使用了以下开源项目的机身图与屏幕坐标数据：
 
