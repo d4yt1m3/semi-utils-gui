@@ -99,7 +99,10 @@ jobs:
           set -eu
           mkdir assets
           tag="$GITHUB_REF_NAME"
-          cp packages/desktop-deb/*.deb "assets/Semi-Utils-Pro-$tag-Linux-amd64.deb"
+          shopt -s globstar nullglob
+          debs=(packages/desktop-deb/**/*.deb)
+          test "${#debs[@]}" -eq 1
+          cp "${debs[0]}" "assets/Semi-Utils-Pro-$tag-Linux-amd64.deb"
           for target in Linux-X64 macOS-ARM64 Windows-X64; do
             cp "packages/cli-$target/semi-utils-cli.tar.gz" "assets/semi-utils-cli-$tag-$target.tar.gz"
           done
