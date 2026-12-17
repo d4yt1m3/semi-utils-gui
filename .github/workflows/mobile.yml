@@ -2,6 +2,7 @@ name: Mobile builds
 on:
   workflow_dispatch:
   push:
+    tags: ['v*']
     branches: [feat/six-platforms, main]
     paths:
       - 'mobile/**'
@@ -81,3 +82,27 @@ jobs:
           retention-days: 7
           if-no-files-found: error
           path: ${{ matrix.path }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: mobile
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+      - name: Upload packages to the prepared release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir assets
+          tag="$GITHUB_REF_NAME"
+          cp packages/mobile-android/*.apk "assets/Semi-Utils-Pro-$tag-Android-debug.apk"
+          cp packages/mobile-harmony/*unsigned*.hap "assets/Semi-Utils-Pro-$tag-HarmonyOS-unsigned.hap"
+          for target in simulator device-unsigned; do
+            cp "packages/mobile-ios/SemiUtils-$target.zip" "assets/Semi-Utils-Pro-$tag-iOS-$target.zip"
+          done
+          gh release upload "$tag" assets/* --repo "$GITHUB_REPOSITORY" --clobber
