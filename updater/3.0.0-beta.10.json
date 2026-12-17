@@ -1,0 +1,9 @@
+{
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTQ3VRa012OWVNeVdlc3pwYVNYdTlXT1ptaHJwTlZYRlUxN3pTZFBMY3NCNkZIUEQ5T3pOdmVTRFhEc05IdDRSdjZ2dTVpRVdTeXRmckpFbHJiUHg4Uk94MVdQcFVROEEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDc3OTMwCWZpbGU6U2VtaS1VdGlscyBQcm9fMy4wLjAtYmV0YS4xMF94NjQtc2V0dXAuZXhlCXZlcnNpb246My4wLjAtYmV0YS4xMApGVVVNTWVhNk0wOGRGWE9BUE9wSndIcHZJRWFBalNCZGxIb1RYQXVCNTV5TThtY2JqbWFKTURjLzJ4WlVNNmphemtvcmgxamJVMnpENmM0a0FvelNEdz09Cg==",
+      "url": "https://github.com/d4yt1m3/semi-utils-gui/releases/download/v3.0.0-beta.10/Semi-Utils.Pro_3.0.0-beta.10_x64-setup.exe"
+    }
+  },
+  "version": "3.0.0-beta.10"
+}
